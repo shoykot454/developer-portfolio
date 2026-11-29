@@ -9,7 +9,7 @@ const DEFAULT_MODELS = {
   text: 'gemini-2.5-flash',
   imagen: 'imagen-4.0-generate-001',
   image: 'gemini-2.5-flash-image',
-  video: 'veo-3.0-generate-001',
+  video: 'veo-3.1-fast-generate-preview',
   tts: 'gemini-2.5-flash-preview-tts',
 };
 const MAX_INLINE_MB = 18;
@@ -25,6 +25,16 @@ const store = {
 };
 let apiKey = store.get('aistudio.key', '');
 let models = { ...DEFAULT_MODELS, ...store.get('aistudio.models', {}) };
+
+/* ---- ফ্রি সার্ভিস (key ছাড়া) ---- */
+const DEFAULT_FREE_SPACE = 'zerogpu-aoti/wan2-2-fp8da-aoti-faster';
+const GRADIO_CLIENT = 'https://cdn.jsdelivr.net/npm/@gradio/client@1.15.1/dist/index.min.js';
+const TESSERACT = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.min.js';
+const PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.worker.min.js';
+const FREE_TEXT_LIMIT = 14000; // Pollinations ফ্রি API: প্রতি অনুরোধে ~১৬,০০০ অক্ষর
+let hfToken = store.get('aistudio.hftoken', '');
+let freeSpace = store.get('aistudio.freespace', DEFAULT_FREE_SPACE);
 
 /* ---------------- UI helpers ---------------- */
 let toastTimer;
@@ -126,20 +136,139 @@ async function generate(parts, { system, json, model = models.text } = {}) {
   return textOf(await api(`models/${model}:generateContent`, body));
 }
 
-/* Free fallback for text when no key (Pollinations) */
-async function freeText(messages) {
-  const r = await fetch('https://text.pollinations.ai/openai', {
+/* =========================================================
+   ফ্রি মোড — Pollinations (টেক্সট/ইমেজ), Hugging Face (ভিডিও),
+   আর ব্রাউজারের ভেতরেই চলা টুল (OCR, PDF, ভয়েস)
+   ========================================================= */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const BUSY_CODES = [402, 429, 500, 502, 503, 504];
+
+/* ব্যস্ত থাকলে নিজে থেকে কয়েকবার আবার চেষ্টা করে */
+async function fetchRetry(url, opts = {}, { tries = 5, onWait } = {}) {
+  for (let i = 1; ; i++) {
+    let r;
+    try { r = await fetch(url, opts); } catch (e) { if (i >= tries) throw e; r = null; }
+    if (r && !BUSY_CODES.includes(r.status)) return r;
+    if (i >= tries) return r;
+    const wait = Math.min(30, +(r?.headers.get('Retry-After')) || 10 + i * 3);
+    onWait?.(wait, i);
+    await sleep(wait * 1000);
+  }
+}
+
+async function freeText(messages, onWait) {
+  const size = messages.reduce((n, m) => n + String(m.content).length, 0);
+  if (size > FREE_TEXT_LIMIT) throw new Error(`ফ্রি মোডে একবারে সর্বোচ্চ ~${FREE_TEXT_LIMIT.toLocaleString('bn-BD')} অক্ষর পাঠানো যায়। লেখা ছোট করো, অথবা Gemini key দাও।`);
+  const r = await fetchRetry('https://text.pollinations.ai/openai', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: 'openai', messages }),
-  });
-  if (!r.ok) throw new Error('ফ্রি টেক্সট সার্ভিস এখন সাড়া দিচ্ছে না। Gemini API key দিলে ভালো চলবে।');
-  const j = await r.json();
+    body: JSON.stringify({ model: 'openai-fast', messages }),
+  }, { onWait: s => onWait?.(`ফ্রি সার্ভার ব্যস্ত, ${s} সেকেন্ড পরে আবার চেষ্টা করছি...`) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error?.message ? 'ফ্রি সার্ভিস: ' + j.error.message : 'ফ্রি টেক্সট সার্ভিস এখন সাড়া দিচ্ছে না। একটু পরে চেষ্টা করো।');
   return j.choices?.[0]?.message?.content || '';
 }
 /* Text tasks: Gemini if key, otherwise free */
 async function askText(prompt, system) {
   if (apiKey) return generate([{ text: prompt }], { system });
-  return freeText([...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: prompt }]);
+  return freeText([...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: prompt }], m => toast(m));
+}
+/* বড় লেখা ফ্রি মোডে: টুকরো করে আলাদা সারাংশ, তারপর সব মিলিয়ে চূড়ান্ত সারাংশ */
+async function freeLongTask(instruction, text, onStatus) {
+  const room = FREE_TEXT_LIMIT - instruction.length - 300;
+  if (text.length <= room) return freeText([{ role: 'user', content: `${instruction}\n\n---\n${text}` }], onStatus);
+  const chunks = [];
+  for (let i = 0; i < text.length; i += room - 1000) chunks.push(text.slice(i, i + room - 1000));
+  if (chunks.length > 12) throw new Error('লেখাটা ফ্রি মোডের জন্য অনেক বড়। প্রথম অংশ দাও, অথবা Gemini key ব্যবহার করো।');
+  const notes = [];
+  for (let i = 0; i < chunks.length; i++) {
+    onStatus?.(`বড় লেখা — অংশ ${i + 1}/${chunks.length} পড়া হচ্ছে...`);
+    notes.push(await freeText([{ role: 'user', content: `Extract the key points of this part (part ${i + 1} of ${chunks.length}) as concise bullet notes in English:\n\n${chunks[i]}` }], onStatus));
+  }
+  onStatus?.('সব অংশ মিলিয়ে চূড়ান্ত সারাংশ লেখা হচ্ছে...');
+  return freeText([{ role: 'user', content: `${instruction}\n\nThe content was long, so here are notes from each part in order:\n\n${notes.join('\n\n').slice(0, room)}` }], onStatus);
+}
+
+/* ফ্রি ইমেজ (Pollinations) → Blob */
+async function freeImage(prompt, ratio = '1:1', onWait) {
+  const [w, h] = RATIO_PX[ratio] || RATIO_PX['1:1'];
+  const seed = Math.floor(Math.random() * 1e9);
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt.slice(0, 1500))}?width=${w}&height=${h}&seed=${seed}&nologo=true`;
+  const r = await fetchRetry(url, {}, { tries: 6, onWait: s => onWait?.(`ফ্রি ইমেজ সার্ভার ব্যস্ত, ${s} সেকেন্ড পরে আবার চেষ্টা করছি...`) });
+  if (!r.ok) throw new Error('ফ্রি ইমেজ সার্ভিস এখন খুব ব্যস্ত। এক মিনিট পরে আবার চেষ্টা করো।');
+  return r.blob();
+}
+
+/* ফ্রি ভিডিও (Hugging Face Space — Wan 2.2 ছবি থেকে ভিডিও) */
+let gradioMod = null;
+async function freeVideo(imageBlob, prompt, statusEl, seconds = 3.5) {
+  statusEl.textContent = 'ফ্রি ভিডিও সার্ভারের সাথে সংযোগ হচ্ছে...';
+  gradioMod ||= await import(GRADIO_CLIENT);
+  const opts = { events: ['data', 'status'] };
+  if (hfToken) opts.hf_token = hfToken;
+  const client = await gradioMod.Client.connect(freeSpace, opts);
+  const job = client.submit('/generate_video', { input_image: imageBlob, prompt, steps: 6, duration_seconds: seconds, randomize_seed: true });
+  const start = Date.now();
+  for await (const m of job) {
+    if (m.type === 'status') {
+      const msg = `${m.title || ''} ${m.message || ''}`;
+      if (/quota/i.test(msg)) {
+        throw new Error(hfToken
+          ? 'আজকের ফ্রি GPU কোটা শেষ। কাল আবার চেষ্টা করো, অথবা Gemini key দিয়ে Veo ব্যবহার করো।'
+          : 'ফ্রি GPU কোটা শেষ। সেটিংসে একটা ফ্রি Hugging Face টোকেন দিলে আরও ভিডিও বানানো যাবে।');
+      }
+      if (m.stage === 'error') throw new Error('ফ্রি ভিডিও সার্ভার এরর দিয়েছে' + (m.message ? ': ' + m.message : '। একটু পরে আবার চেষ্টা করো।'));
+      const sec = Math.round((Date.now() - start) / 1000);
+      if (m.stage === 'pending' && m.position > 0) statusEl.textContent = `লাইনে অপেক্ষা: সামনে ${m.position} জন... (${sec}s)`;
+      else statusEl.textContent = `🎬 ফ্রি সার্ভারে ভিডিও তৈরি হচ্ছে... ${sec}s (সাধারণত ১–৩ মিনিট)`;
+    }
+    if (m.type === 'data') {
+      const v = m.data?.[0];
+      const url = v?.video?.url || v?.url || (typeof v === 'string' ? v : null);
+      if (!url) throw new Error('ভিডিও আসেনি। আবার চেষ্টা করো।');
+      statusEl.textContent = 'ভিডিও ডাউনলোড হচ্ছে...';
+      try { return { url: URL.createObjectURL(await (await fetch(url)).blob()) }; }
+      catch { return { url, external: true }; }
+    }
+  }
+  throw new Error('ফ্রি ভিডিও সার্ভার থেকে কোনো উত্তর আসেনি।');
+}
+
+/* ব্রাউজারে স্ক্রিপ্ট লোড (OCR, PDF) */
+const loaded = {};
+function loadScript(src) {
+  return loaded[src] ||= new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = src; s.onload = res;
+    s.onerror = () => { delete loaded[src]; rej(new Error('লাইব্রেরি লোড হয়নি — ইন্টারনেট চেক করো।')); };
+    document.head.appendChild(s);
+  });
+}
+async function pdfToText(file, onStatus) {
+  await loadScript(PDFJS);
+  pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+  const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  let out = '';
+  for (let i = 1; i <= pdf.numPages; i++) {
+    onStatus?.(`PDF পড়া হচ্ছে: পাতা ${i}/${pdf.numPages}`);
+    const c = await (await pdf.getPage(i)).getTextContent();
+    out += c.items.map(it => it.str).join(' ') + '\n\n';
+  }
+  if (!out.trim()) throw new Error('এই PDF-এ পড়ার মতো লেখা নেই (হয়তো স্ক্যান করা ছবি)। Gemini key দিয়ে চেষ্টা করো।');
+  return out;
+}
+async function ocrImage(file, onStatus) {
+  await loadScript(TESSERACT);
+  const { data } = await Tesseract.recognize(file, 'ben+eng', {
+    logger: m => m.status && onStatus?.(`OCR: ${m.status} ${m.progress ? Math.round(m.progress * 100) + '%' : ''}`),
+  });
+  return data.text.trim() || '(কোনো লেখা পাওয়া যায়নি)';
+}
+/* বাটনের পাশে স্ট্যাটাস দেখানো */
+function statusFor(btn) {
+  const panel = btn.closest('.panel') || btn.parentElement;
+  let el = panel.querySelector(':scope > .live-status');
+  if (!el) { el = document.createElement('div'); el.className = 'hint live-status'; panel.appendChild(el); }
+  el.hidden = false;
+  return { set: t => { el.textContent = t; }, done: () => { el.hidden = true; } };
 }
 
 /* ---------------- navigation ---------------- */
@@ -186,10 +315,26 @@ function imagePreview(img) {
 /* ---------------- settings ---------------- */
 function refreshKeyStatus() {
   const s = $('#keyStatus');
-  s.textContent = apiKey ? '● Gemini সংযুক্ত' : 'API key নেই (ফ্রি মোড)';
+  s.textContent = apiKey ? '● Gemini সংযুক্ত' : '● ফ্রি মোড';
   s.classList.toggle('ok', !!apiKey);
+  s.classList.toggle('free', !apiKey);
   $('#homeNotice').hidden = !!apiKey;
+  // key না থাকলে ফ্রি ইঞ্জিনগুলো ডিফল্ট
+  const pick = (sel, paid, free) => { const el = $(sel); if (el && (el.value === paid || el.value === free)) el.value = apiKey ? paid : free; };
+  pick('#imgEngine', 'imagen', 'free');
+  pick('#vidEngine', 'veo', 'free');
+  pick('#rmEngine', 'veo', 'free');
+  pick('#ttsEngine', 'gemini', 'browser');
+  $$('[data-engine-sel]').forEach(el => el.dispatchEvent(new Event('change')));
+  if (typeof fillVoices === 'function') fillVoices();
 }
+$('#hfToken').value = hfToken;
+$('#freeSpace').value = freeSpace;
+$('#saveHf').onclick = () => {
+  hfToken = $('#hfToken').value.trim(); store.set('aistudio.hftoken', hfToken);
+  freeSpace = $('#freeSpace').value.trim() || DEFAULT_FREE_SPACE; store.set('aistudio.freespace', freeSpace); $('#freeSpace').value = freeSpace;
+  toast('Hugging Face সেটিং সেভ হয়েছে ✓', 'ok');
+};
 function fillModels() {
   $('#mText').value = models.text; $('#mImagen').value = models.imagen; $('#mImage').value = models.image;
   $('#mVideo').value = models.video; $('#mTts').value = models.tts;
@@ -340,17 +485,16 @@ $('#imgGo').onclick = e => busy(e.currentTarget, async () => {
   const gal = $('#imgOut');
 
   if (engine === 'free') {
-    const [w, h] = RATIO_PX[ratio];
-    const jobs = [];
-    for (let i = 0; i < n; i++) {
-      const seed = Math.floor(Math.random() * 1e9);
-      const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${w}&height=${h}&seed=${seed}&nologo=true&model=flux`;
-      const fig = addImageCard(gal, url);
-      const img = fig.querySelector('img');
-      img.classList.add('skeleton');
-      jobs.push(new Promise(res => { img.onload = () => { img.classList.remove('skeleton'); res(); }; img.onerror = () => { fig.remove(); toast('ফ্রি সার্ভিস ছবি দিতে পারেনি, আবার চেষ্টা করো', 'err'); res(); }; }));
-    }
-    await Promise.all(jobs);
+    // ফ্রি সার্ভার একসাথে একটাই অনুরোধ নেয়, তাই একটা একটা করে
+    const st = statusFor($('#imgGo'));
+    try {
+      for (let i = 0; i < n; i++) {
+        st.set(`ছবি ${i + 1}/${n} তৈরি হচ্ছে (ফ্রি সার্ভার)...`);
+        const blob = await freeImage(prompt, ratio, st.set);
+        addImageCard(gal, URL.createObjectURL(blob), `ai-image-${i + 1}.jpg`);
+      }
+    } finally { st.done(); }
+    toast('ছবি তৈরি হয়েছে ✓', 'ok');
     return;
   }
   if (needKey()) return;
@@ -449,45 +593,128 @@ function showVideo(container, { url, external }, name) {
 wireDrop($('#vidDrop'), $('#vidImage'), imagePreview($('#vidImgPreview')));
 $('#vidEnhance').onclick = e => busy(e.currentTarget, async () => {
   const p = $('#vidPrompt').value.trim(); if (!p) return toast('আগে কিছু লেখো', 'err');
-  const t = await askText(`Rewrite this idea into one detailed English prompt for an AI video generator (Veo). Describe subject, action over time, setting, camera movement, lighting, style, mood and sound/ambience. If there is dialogue, keep it in its original language in quotes. Output ONLY the prompt.\n\nIdea: ${p}`);
+  const t = await askText(`Rewrite this idea into one detailed English prompt for an AI video generator. Describe subject, action over time, setting, camera movement, lighting, style, mood and sound/ambience. If there is dialogue, keep it in its original language in quotes. Output ONLY the prompt.\n\nIdea: ${p}`);
   $('#vidPrompt').value = t.trim();
 });
+$('#vidEngine').onchange = () => {
+  const free = $('#vidEngine').value === 'free';
+  $('#vidHintVeo').hidden = free; $('#vidHintFree').hidden = !free; $('#vidNegWrap').hidden = free;
+};
 $('#vidGo').onclick = e => busy(e.currentTarget, async () => {
-  if (needKey()) return;
   const prompt = $('#vidPrompt').value.trim(); if (!prompt) return toast('কেমন ভিডিও চাও লেখো', 'err');
   const f = $('#vidImage').files[0];
-  const image = f ? { data: await fileToBase64(f), mime: f.type || 'image/png' } : null;
+  const status = $('#vidStatus');
   $('#vidProgress').hidden = false;
   try {
-    const v = await veoGenerate({ prompt, image, aspectRatio: $('#vidRatio').value, negativePrompt: $('#vidNeg').value.trim() }, $('#vidStatus'));
+    let v;
+    if ($('#vidEngine').value === 'free') {
+      let img = f;
+      if (!img) {
+        // ফ্রি মডেল ছবি থেকে ভিডিও বানায় — তাই আগে প্রম্পট থেকে একটা ছবি বানিয়ে নিই
+        status.textContent = '১/২: প্রম্পট থেকে শুরুর ছবি তৈরি হচ্ছে...';
+        img = await freeImage(prompt, $('#vidRatio').value, t => { status.textContent = t; });
+        addStartImage($('#vidOut'), img);
+      }
+      v = await freeVideo(img, prompt, status);
+    } else {
+      if (needKey()) return;
+      const image = f ? { data: await fileToBase64(f), mime: f.type || 'image/png' } : null;
+      v = await veoGenerate({ prompt, image, aspectRatio: $('#vidRatio').value, negativePrompt: $('#vidNeg').value.trim() }, status);
+    }
     showVideo($('#vidOut'), v, 'ai-video.mp4');
     toast('ভিডিও তৈরি হয়েছে ✓', 'ok');
   } finally { $('#vidProgress').hidden = true; }
 });
+function addStartImage(container, blob) {
+  const d = document.createElement('div');
+  d.className = 'hint'; d.style.marginBottom = '12px';
+  d.innerHTML = `শুরুর ছবি (এটাই নড়েচড়ে ভিডিও হবে):<br><img src="${URL.createObjectURL(blob)}" alt="" style="max-width:220px;border-radius:10px;margin-top:6px">`;
+  container.prepend(d);
+}
 
 /* =========================================================
    VIDEO REMAKE
    ========================================================= */
 const rmPreview = $('#rmPreview');
+let rmStart = null; // ফ্রি মোডে শুরুর ছবি (Blob)
 wireDrop($('#rmDrop'), $('#rmFile'), f => {
   rmPreview.src = URL.createObjectURL(f); rmPreview.hidden = false;
   $('#rmDrop span').textContent = '📼 ' + f.name + ' (বদলাতে আবার ক্লিক করো)';
   setStep(1);
 });
 function setStep(n) { ['#st1', '#st2', '#st3'].forEach((s, i) => $(s).classList.toggle('on', i < n)); }
+$('#rmEngine').onchange = () => {
+  const free = $('#rmEngine').value === 'free';
+  $('#rmSceneWrap').hidden = !free; $('#rmHintFree').hidden = !free;
+};
 
-function captureFrame() {
-  if (!rmPreview.videoWidth) return null;
+async function captureFrameBlob() {
+  if (!rmPreview.videoWidth) await new Promise(r => rmPreview.addEventListener('loadeddata', r, { once: true }));
+  // শুরুতে থাকলে মাঝখানের একটা ফ্রেম নিই (প্রথম ফ্রেম প্রায়ই কালো হয়)
+  if (rmPreview.currentTime < 0.1 && rmPreview.duration > 1) {
+    rmPreview.currentTime = Math.min(rmPreview.duration / 3, 3);
+    await new Promise(r => rmPreview.addEventListener('seeked', r, { once: true }));
+  }
   const c = document.createElement('canvas');
   c.width = rmPreview.videoWidth; c.height = rmPreview.videoHeight;
   c.getContext('2d').drawImage(rmPreview, 0, 0);
-  return { data: c.toDataURL('image/jpeg', 0.9).split(',')[1], mime: 'image/jpeg' };
+  return new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+}
+async function captureFrame() {
+  const b = await captureFrameBlob();
+  return b ? { data: await fileToBase64(b), mime: 'image/jpeg' } : null;
+}
+function parseJsonLoose(raw) {
+  const m = String(raw).match(/\{[\s\S]*\}/);
+  return JSON.parse(m ? m[0] : raw);
+}
+function showAnalysis(data) {
+  $('#rmAnalysisText').innerHTML = md(`**সারাংশ:** ${data.summary_bn || ''}\n\n${data.breakdown_bn ? '#### দৃশ্য বিশ্লেষণ\n' + data.breakdown_bn + '\n\n' : ''}#### নতুন ভিডিওতে যা ভিন্ন হবে\n${data.changes_bn || ''}`);
+  $('#rmPrompt').value = data.prompt || '';
+  $('#rmAnalysis').hidden = false; $('#rmEmpty').hidden = true;
+  setStep(2);
 }
 
 $('#rmAnalyze').onclick = e => busy(e.currentTarget, async () => {
-  if (needKey()) return;
   const f = $('#rmFile').files[0]; if (!f) return toast('আগে রেফারেন্স ভিডিও দাও', 'err');
   const style = $('#rmStyle').value, strength = $('#rmStrength').value, note = $('#rmNote').value.trim();
+  const sameStyle = $('#rmStyle').selectedIndex === 0;
+
+  if ($('#rmEngine').value === 'free') {
+    const scene = $('#rmScene').value.trim();
+    if (!scene) { $('#rmScene').focus(); return toast('ফ্রি মোডে AI ভিডিও দেখতে পারে না — "ভিডিওতে কী ঘটছে" ঘরে ১–২ লাইন লেখো', 'err'); }
+    const st = statusFor($('#rmAnalyze'));
+    try {
+      st.set('রেফারেন্স ভিডিও থেকে ফ্রেম নেওয়া হচ্ছে...');
+      const frame = await captureFrameBlob();
+      const useFrame = sameStyle || $('#rmUseFrame').checked;
+      st.set('AI নতুন ভিডিওর পরিকল্পনা লিখছে...');
+      const raw = await freeText([{ role: 'user', content: `You are a video director. A user has a reference video. What happens in it (user's words, may be Bangla): "${scene}".
+Plan a NEW, ORIGINAL short video (about 3-5 seconds) similar to it.
+${useFrame
+    ? `- IMPORTANT: the new video will be made by animating a still frame taken from the reference, so keep the SAME subject, characters and setting. Make it different through the action, motion and camera movement instead (${strength}).`
+    : `- Visual style: ${style}\n- How different: ${strength}`}
+- No logos, watermarks, brand names or real people's likeness.
+${note ? '- User instructions: ' + note : ''}
+Return ONLY JSON with keys:
+{"summary_bn": "1-2 sentences in Bangla describing the reference", "changes_bn": "Markdown bullet list in Bangla of what will be different", "image_prompt": "English prompt for the FIRST FRAME image of the new video (subject, setting, style, lighting)", "prompt": "English prompt describing the motion and camera movement in the new video, 1-3 sentences"}` }], st.set);
+      let data;
+      try { data = parseJsonLoose(raw); } catch { data = { summary_bn: scene, changes_bn: '', image_prompt: scene + ', ' + style, prompt: raw.slice(0, 600) }; }
+      if (useFrame) {
+        rmStart = frame;
+      } else {
+        st.set('নতুন স্টাইলে শুরুর ছবি তৈরি হচ্ছে...');
+        rmStart = await freeImage(`${data.image_prompt || scene}, ${style}`, $('#rmRatio').value, st.set);
+      }
+      showAnalysis(data);
+      $('#rmStartImg').src = URL.createObjectURL(rmStart); $('#rmStartWrap').hidden = false;
+    } finally { st.done(); }
+    toast('পরিকল্পনা তৈরি ✓ এবার "রিমেক ভিডিও তৈরি করো" চাপো', 'ok');
+    return;
+  }
+
+  if (needKey()) return;
+  $('#rmStartWrap').hidden = true;
   const instruction = `You are an expert video director and AI video prompt engineer.
 Watch this reference video carefully and analyze it. Then write a prompt to create a NEW, ORIGINAL video that is similar to it.
 
@@ -507,25 +734,28 @@ Return JSON with exactly these keys:
 }`;
   const raw = await generate([await filePart(f), { text: instruction }], { json: true });
   let data;
-  try { data = JSON.parse(raw.replace(/^```json\s*|```$/g, '')); } catch { data = { summary_bn: '', breakdown_bn: raw, changes_bn: '', prompt: raw }; }
-  $('#rmAnalysisText').innerHTML = md(`**সারাংশ:** ${data.summary_bn || ''}\n\n#### দৃশ্য বিশ্লেষণ\n${data.breakdown_bn || ''}\n\n#### নতুন ভিডিওতে যা ভিন্ন হবে\n${data.changes_bn || ''}`);
-  $('#rmPrompt').value = data.prompt || '';
-  $('#rmAnalysis').hidden = false; $('#rmEmpty').hidden = true;
-  setStep(2);
+  try { data = parseJsonLoose(raw); } catch { data = { summary_bn: '', breakdown_bn: raw, changes_bn: '', prompt: raw }; }
+  showAnalysis(data);
   toast('বিশ্লেষণ শেষ ✓ এবার প্রম্পট দেখে "রিমেক ভিডিও তৈরি করো" চাপো', 'ok');
 });
 
 $('#rmGo').onclick = e => busy(e.currentTarget, async () => {
-  if (needKey()) return;
   const prompt = $('#rmPrompt').value.trim(); if (!prompt) return toast('প্রম্পট খালি', 'err');
-  let image = null;
-  if ($('#rmUseFrame').checked) {
-    image = captureFrame();
-    if (!image) toast('ফ্রেম নেওয়া যায়নি — শুধু প্রম্পট দিয়ে তৈরি হচ্ছে');
-  }
   $('#rmProgress').hidden = false;
   try {
-    const v = await veoGenerate({ prompt, image, aspectRatio: $('#rmRatio').value, negativePrompt: 'watermark, logo, text overlay, low quality' }, $('#rmStatus'));
+    let v;
+    if ($('#rmEngine').value === 'free') {
+      if (!rmStart) return toast('আগে ধাপ ১ (বিশ্লেষণ) চালাও', 'err');
+      v = await freeVideo(rmStart, prompt, $('#rmStatus'));
+    } else {
+      if (needKey()) return;
+      let image = null;
+      if ($('#rmUseFrame').checked) {
+        image = await captureFrame();
+        if (!image) toast('ফ্রেম নেওয়া যায়নি — শুধু প্রম্পট দিয়ে তৈরি হচ্ছে');
+      }
+      v = await veoGenerate({ prompt, image, aspectRatio: $('#rmRatio').value, negativePrompt: 'watermark, logo, text overlay, low quality' }, $('#rmStatus'));
+    }
     showVideo($('#rmOut'), v, 'remake-video.mp4');
     setStep(3);
     toast('রিমেক ভিডিও তৈরি হয়েছে ✓', 'ok');
@@ -546,19 +776,25 @@ $('#sumMedia').onchange = e => { $('#sumMediaName').textContent = '🎞️ ' + (
 
 $('#sumGo').onclick = e => busy(e.currentTarget, async () => {
   const instr = `Summarize the following content as ${$('#sumMode').value}. Write the answer in ${langOf('#sumLang')}. Use Markdown.`;
-  let out;
-  if (sumTab === 'text') {
-    const t = $('#sumText').value.trim(); if (!t) return toast('লেখা পেস্ট করো', 'err');
-    out = await askText(`${instr}\n\n---\n${t}`);
-  } else {
-    if (needKey()) return;
-    const f = (sumTab === 'file' ? $('#sumFile') : $('#sumMedia')).files[0];
-    if (!f) return toast('ফাইল বেছে নাও', 'err');
-    const isText = /^text\//.test(guessMime(f));
-    const part = isText ? { text: await f.text() } : await filePart(f);
-    out = await generate([part, { text: instr }]);
-  }
-  showText($('#sumOut'), out);
+  const st = statusFor($('#sumGo'));
+  try {
+    let text = null;
+    if (sumTab === 'text') {
+      text = $('#sumText').value.trim(); if (!text) return toast('লেখা পেস্ট করো', 'err');
+    } else {
+      const f = (sumTab === 'file' ? $('#sumFile') : $('#sumMedia')).files[0];
+      if (!f) return toast('ফাইল বেছে নাও', 'err');
+      const mime = guessMime(f);
+      if (apiKey) {
+        const part = /^text\//.test(mime) ? { text: await f.text() } : await filePart(f);
+        return showText($('#sumOut'), await generate([part, { text: instr }]));
+      }
+      if (sumTab === 'media') return toast('ভিডিও/অডিও সামারির জন্য Gemini key লাগবে। ফ্রি মোডে লেখা বা PDF দাও।', 'err');
+      text = mime === 'application/pdf' ? await pdfToText(f, st.set) : await f.text();
+    }
+    const out = apiKey ? await generate([{ text: `${instr}\n\n---\n${text}` }]) : await freeLongTask(instr, text, st.set);
+    showText($('#sumOut'), out);
+  } finally { st.done(); }
 });
 
 /* =========================================================
@@ -578,8 +814,22 @@ $('#wrGo').onclick = e => busy(e.currentTarget, async () => {
    ========================================================= */
 $('#trGo').onclick = e => busy(e.currentTarget, async () => {
   const t = $('#trText').value.trim(); if (!t) return toast('লেখা দাও', 'err');
-  const out = await askText(`Translate the following text into ${langOf('#trLang')}. Style: ${$('#trStyle').value}. Output ONLY the translation.\n\n${t}`);
-  showText($('#trOut'), out);
+  const instr = `Translate the following text into ${langOf('#trLang')}. Style: ${$('#trStyle').value}. Output ONLY the translation.`;
+  if (apiKey) return showText($('#trOut'), await generate([{ text: `${instr}\n\n${t}` }]));
+  // ফ্রি মোড: বড় লেখা অনুচ্ছেদ ধরে টুকরো করে অনুবাদ
+  const st = statusFor($('#trGo'));
+  try {
+    const paras = t.split(/\n{2,}/), parts = [];
+    let cur = '';
+    for (const p of paras) { if ((cur + p).length > 5000 && cur) { parts.push(cur); cur = ''; } cur += (cur ? '\n\n' : '') + p; }
+    if (cur) parts.push(cur);
+    const out = [];
+    for (let i = 0; i < parts.length; i++) {
+      if (parts.length > 1) st.set(`অনুবাদ হচ্ছে: অংশ ${i + 1}/${parts.length}`);
+      out.push(await freeText([{ role: 'user', content: `${instr}\n\n${parts[i].slice(0, 9000)}` }], st.set));
+    }
+    showText($('#trOut'), out.join('\n\n'));
+  } finally { st.done(); }
 });
 
 /* =========================================================
@@ -587,9 +837,14 @@ $('#trGo').onclick = e => busy(e.currentTarget, async () => {
    ========================================================= */
 wireDrop($('#dsDrop'), $('#dsFile'), imagePreview($('#dsPreview')));
 $('#dsGo').onclick = e => busy(e.currentTarget, async () => {
-  if (needKey()) return;
   const f = $('#dsFile').files[0]; if (!f) return toast('ছবি দাও', 'err');
   const mode = $('#dsMode').value;
+  if (!apiKey) {
+    if ($('#dsMode').selectedIndex !== 0) return toast('ফ্রি মোডে শুধু "লেখা বের করো (OCR)" চলে। বর্ণনা/প্রম্পটের জন্য Gemini key লাগবে।', 'err');
+    const st = statusFor($('#dsGo'));
+    try { showText($('#dsOut'), await ocrImage(f, st.set)); } finally { st.done(); }
+    return;
+  }
   const langNote = /OCR|prompt/i.test(mode) ? '' : ` Answer in ${langOf('#dsLang')}.`;
   const out = await generate([await filePart(f), { text: mode + langNote + ' Use Markdown.' }]);
   showText($('#dsOut'), out);
@@ -681,13 +936,41 @@ $('#sttRec').onclick = async () => {
   } catch { toast('মাইক্রোফোন ব্যবহারের অনুমতি পাওয়া যায়নি', 'err'); }
 };
 $('#sttGo').onclick = e => busy(e.currentTarget, async () => {
-  if (needKey()) return;
+  if (!apiKey) return toast('অডিও ফাইল থেকে লেখার জন্য Gemini key লাগবে। ফ্রিতে "লাইভ ডিক্টেশন" ব্যবহার করো।', 'err');
   if (!sttBlob) return toast('আগে রেকর্ড করো বা ফাইল দাও', 'err');
   const file = sttBlob instanceof File ? sttBlob : new File([sttBlob], 'rec.webm', { type: (sttBlob.type || 'audio/webm').split(';')[0] });
   const out = await generate([await filePart(file), { text: `${$('#sttMode').value} Selected language: ${langOf('#sttLang')}.` }]);
   showText($('#sttOut'), out);
 });
 
+/* ফ্রি লাইভ ডিক্টেশন — ব্রাউজারের নিজস্ব স্পিচ রিকগনিশন (Chrome/Edge) */
+let dictation = null;
+$('#sttLive').onclick = () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return toast('এই ব্রাউজারে লাইভ ডিক্টেশন নেই — Chrome বা Edge ব্যবহার করো।', 'err');
+  const btn = $('#sttLive');
+  if (dictation) { dictation.stop(); return; }
+  const rec = new SR();
+  rec.lang = $('#sttLiveLang').value; rec.continuous = true; rec.interimResults = true;
+  let finalText = '';
+  rec.onresult = ev => {
+    let interim = '';
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const r = ev.results[i];
+      if (r.isFinal) finalText += r[0].transcript + ' '; else interim += r[0].transcript;
+    }
+    $('#sttOut').innerHTML = md(finalText + (interim ? `*${interim}*` : ''));
+  };
+  rec.onerror = ev => { if (ev.error !== 'no-speech' && ev.error !== 'aborted') toast('ডিক্টেশন এরর: ' + ev.error, 'err'); };
+  rec.onend = () => {
+    dictation = null; btn.textContent = '🗣️ লাইভ ডিক্টেশন (ফ্রি)';
+    if (finalText.trim()) showText($('#sttOut'), finalText.trim());
+  };
+  rec.start(); dictation = rec; btn.textContent = '⏹ ডিক্টেশন থামাও';
+  toast('বলা শুরু করো... 🎙️');
+};
+
 /* ---------------- start ---------------- */
+refreshKeyStatus();
 const startView = location.hash.slice(1);
 if (startView && $(`#view-${startView}`)) showView(startView);
