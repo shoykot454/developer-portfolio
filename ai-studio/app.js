@@ -9,7 +9,7 @@ const DEFAULT_MODELS = {
   text: 'gemini-2.5-flash',
   imagen: 'imagen-4.0-generate-001',
   image: 'gemini-2.5-flash-image',
-  video: 'veo-3.0-generate-001',
+  video: 'veo-3.1-fast-generate-preview',
   tts: 'gemini-2.5-flash-preview-tts',
 };
 const MAX_INLINE_MB = 18;
