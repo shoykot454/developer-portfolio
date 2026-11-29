@@ -78,6 +78,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .topbar-right { display: flex; gap: 10px; align-items: center; }
 .key-status { font-size: 13px; padding: 4px 10px; border-radius: 99px; background: var(--panel2); color: var(--warn); }
 .key-status.ok { color: var(--ok); }
+.key-status.free { color: #38bdf8; }
+.notice { line-height: 1.6; }
 .icon-btn {
   width: 38px; height: 38px; display: inline-grid; place-items: center;
   border-radius: 10px; border: 1px solid var(--line); background: var(--panel); cursor: pointer;

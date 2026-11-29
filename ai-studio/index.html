@@ -65,8 +65,8 @@
         <h2>তোমার সব AI কাজ, <span class="grad">এক জায়গায়</span></h2>
         <p>ইমেজ বানাও, ভিডিও বানাও, কোনো ভিডিও দেখে তার মতো নতুন ভিডিও বানাও, লেখা সংক্ষেপ করো, অনুবাদ করো, স্ক্রিপ্ট লেখাও, ভয়েস বানাও।</p>
         <div class="notice" id="homeNotice">
-          শুরু করতে <b>সেটিংস</b>-এ তোমার ফ্রি <b>Google Gemini API key</b> দাও। key ছাড়াও ইমেজ তৈরি আর চ্যাট ফ্রি মোডে চলবে।
-          <button class="btn small" data-goto="settings">API key দাও</button>
+          ✅ <b>কোনো key ছাড়াই ফ্রি মোডে চলছে।</b> চ্যাট, ইমেজ, ভিডিও, ভিডিও রিমেক, সামারি, অনুবাদ, রাইটার, OCR, ভয়েস সব ফ্রিতে ব্যবহার করা যাবে (দৈনিক লিমিট আছে)। আরও ভালো কোয়ালিটি চাইলে <b>সেটিংস</b>-এ Gemini API key দিতে পারো।
+          <button class="btn small ghost" data-goto="settings">সেটিংস</button>
         </div>
       </div>
       <div class="cards">
@@ -122,7 +122,7 @@
             <div><label>কয়টা</label>
               <select id="imgCount"><option>1</option><option>2</option><option>3</option><option>4</option></select></div>
             <div><label>ইঞ্জিন</label>
-              <select id="imgEngine"><option value="imagen">Imagen (Gemini key)</option><option value="gemini">Gemini Image (Gemini key)</option><option value="free">ফ্রি (Pollinations, key লাগে না)</option></select></div>
+              <select id="imgEngine"><option value="free">ফ্রি (key লাগে না)</option><option value="imagen">Imagen (Gemini key)</option><option value="gemini">Gemini Image (Gemini key)</option></select></div>
           </div>
           <div class="row">
             <button class="btn ghost" id="imgEnhance">✨ প্রম্পট উন্নত করো</button>
@@ -170,14 +170,16 @@
           <label>শুরুর ছবি (ঐচ্ছিক — ছবি থেকে ভিডিও)</label>
           <label class="drop small" id="vidDrop"><input type="file" id="vidImage" accept="image/*" hidden><span>🖼️ ছবি দিলে সেই ছবিটা নড়েচড়ে ভিডিও হবে</span><img id="vidImgPreview" alt="" hidden></label>
           <div class="row">
+            <div><label>ইঞ্জিন</label><select id="vidEngine" data-engine-sel><option value="free">ফ্রি (Wan 2.2, key লাগে না)</option><option value="veo">Google Veo (Gemini key, পেইড)</option></select></div>
             <div><label>মাপ</label><select id="vidRatio"><option value="16:9">১৬:৯ ইউটিউব</option><option value="9:16">৯:১৬ রিল/শর্টস</option></select></div>
-            <div><label>যা চাও না (নেগেটিভ)</label><input id="vidNeg" placeholder="blurry, text, watermark"></div>
           </div>
+          <div id="vidNegWrap"><label>যা চাও না (নেগেটিভ)</label><input id="vidNeg" placeholder="blurry, text, watermark"></div>
           <div class="row">
             <button class="btn ghost" id="vidEnhance">✨ প্রম্পট উন্নত করো</button>
             <button class="btn" id="vidGo">🎬 ভিডিও তৈরি করো</button>
           </div>
-          <p class="hint">Google Veo দিয়ে চলে (Gemini API key, পেইড টিয়ার লাগে)। প্রতিটা ক্লিপ সাধারণত ৮ সেকেন্ডের, তৈরি হতে ১–৬ মিনিট লাগে।</p>
+          <p class="hint" id="vidHintVeo">Google Veo: Gemini API key আর billing লাগে। ক্লিপ ~৮ সেকেন্ড, সাউন্ডসহ, তৈরি হতে ১–৬ মিনিট।</p>
+          <p class="hint" id="vidHintFree" hidden>ফ্রি মোড: Hugging Face-এর Wan 2.2 মডেল। ছবি না দিলে আগে প্রম্পট থেকে একটা ছবি বানানো হয়, তারপর সেটা নড়েচড়ে ~৩.৫ সেকেন্ডের ভিডিও হয় (সাউন্ড ছাড়া)। দিনে কয়েকটা ফ্রি — বেশি লাগলে সেটিংসে ফ্রি Hugging Face টোকেন দাও।</p>
         </div>
         <div class="panel output">
           <div class="out-empty" id="vidEmpty">তৈরি করা ভিডিও এখানে দেখাবে</div>
@@ -199,6 +201,13 @@
           <label>রেফারেন্স ভিডিও (সর্বোচ্চ ~১৮ MB)</label>
           <label class="drop" id="rmDrop"><input type="file" id="rmFile" accept="video/*" hidden><span>📼 ভিডিও বেছে নাও বা এখানে টেনে আনো</span></label>
           <video id="rmPreview" controls hidden></video>
+          <div class="row">
+            <div><label>ইঞ্জিন</label><select id="rmEngine" data-engine-sel><option value="free">ফ্রি (Wan 2.2, key লাগে না)</option><option value="veo">Gemini + Veo (key, পেইড, সেরা)</option></select></div>
+          </div>
+          <div id="rmSceneWrap">
+            <label>ভিডিওতে কী ঘটছে? (ফ্রি মোডে AI নিজে ভিডিও দেখতে পারে না, তাই ১–২ লাইনে লেখো)</label>
+            <textarea id="rmScene" rows="2" placeholder="যেমন: একটা ছেলে বৃষ্টিতে দৌড়াচ্ছে, ক্যামেরা পেছন থেকে অনুসরণ করছে"></textarea>
+          </div>
           <label>নতুন ভিডিওতে কী ভিন্ন হবে?</label>
           <div class="row">
             <div><label>স্টাইল</label>
@@ -224,12 +233,14 @@
           <textarea id="rmNote" rows="3" placeholder="যেমন: চরিত্রটা বাংলাদেশি ছেলে হবে, গ্রামের পরিবেশ, ডায়লগ বাংলায়"></textarea>
           <label class="check"><input type="checkbox" id="rmUseFrame"> প্লেয়ারে এখন যে ফ্রেমটা দেখা যাচ্ছে সেটা শুরুর ছবি হিসেবে ব্যবহার করো (রেফারেন্সের আরও কাছাকাছি হবে)</label>
           <button class="btn" id="rmAnalyze">🔍 ধাপ ১: ভিডিও বিশ্লেষণ করো</button>
+          <p class="hint" id="rmHintFree">ফ্রি মোড: রেফারেন্স ভিডিওর একটা ফ্রেম (প্লেয়ারে যেখানে থামাবে সেখান থেকে) নিয়ে সেটাকে নতুন ভিডিওতে রূপ দেয়। স্টাইল বদলালে AI ওই দৃশ্যের মতো নতুন একটা ছবি এঁকে সেখান থেকে ভিডিও বানায়। ভিডিও ~৩.৫ সেকেন্ড, সাউন্ড ছাড়া।</p>
         </div>
         <div class="panel output">
           <div class="out-empty" id="rmEmpty">ভিডিও দিয়ে "বিশ্লেষণ করো" চাপো। AI ভিডিওর দৃশ্য, ক্যামেরা, মুড, স্টাইল বুঝে একটা নতুন প্রম্পট লিখে দেবে।</div>
           <div id="rmAnalysis" hidden>
             <h3>📋 AI বিশ্লেষণ</h3>
             <div class="md" id="rmAnalysisText"></div>
+            <div id="rmStartWrap" hidden><label>শুরুর ছবি (এটা থেকেই ভিডিও হবে)</label><img id="rmStartImg" alt="" style="display:block;max-width:240px;border-radius:10px;margin-top:6px"></div>
             <label>নতুন ভিডিওর প্রম্পট (চাইলে বদলাও)</label>
             <textarea id="rmPrompt" rows="8"></textarea>
             <button class="btn" id="rmGo">🎬 ধাপ ২: রিমেক ভিডিও তৈরি করো</button>
@@ -251,7 +262,7 @@
           </div>
           <div data-pane="text"><textarea id="sumText" rows="10" placeholder="এখানে বড় লেখা পেস্ট করো..."></textarea></div>
           <div data-pane="file" hidden><label class="drop small"><input type="file" id="sumFile" accept=".pdf,.txt,.md,.csv,.html" hidden><span id="sumFileName">📄 PDF বা টেক্সট ফাইল বেছে নাও</span></label></div>
-          <div data-pane="media" hidden><label class="drop small"><input type="file" id="sumMedia" accept="video/*,audio/*" hidden><span id="sumMediaName">🎞️ ভিডিও বা অডিও বেছে নাও (সর্বোচ্চ ~১৮ MB)</span></label></div>
+          <div data-pane="media" hidden><label class="drop small"><input type="file" id="sumMedia" accept="video/*,audio/*" hidden><span id="sumMediaName">🎞️ ভিডিও বা অডিও বেছে নাও (সর্বোচ্চ ~১৮ MB)</span></label><p class="hint">ভিডিও/অডিও সামারির জন্য Gemini key লাগবে।</p></div>
           <div class="row">
             <div><label>ধরন</label>
               <select id="sumMode">
@@ -332,6 +343,7 @@
             <div><label>ভাষা</label><select id="dsLang" class="lang-select"></select></div>
           </div>
           <button class="btn" id="dsGo">🔍 বিশ্লেষণ করো</button>
+          <p class="hint">ফ্রি মোডে "লেখা বের করো (OCR)" ব্রাউজারের ভেতরেই চলে, বাংলা আর ইংরেজি দুটোই পড়তে পারে (প্রথমবার একটু সময় লাগে)। অন্য অপশনগুলোর জন্য Gemini key লাগবে।</p>
         </div>
         <div class="panel output"><div class="out-empty">ফলাফল এখানে দেখাবে</div><div class="md result" id="dsOut"></div></div>
       </div>
@@ -344,7 +356,7 @@
           <label>যা শোনাতে চাও</label>
           <textarea id="ttsText" rows="8" placeholder="এখানে লেখো..."></textarea>
           <div class="row">
-            <div><label>ইঞ্জিন</label><select id="ttsEngine"><option value="gemini">Gemini ভয়েস (key লাগবে)</option><option value="browser">ব্রাউজার ভয়েস (ফ্রি)</option></select></div>
+            <div><label>ইঞ্জিন</label><select id="ttsEngine"><option value="browser">ব্রাউজার ভয়েস (ফ্রি)</option><option value="gemini">Gemini ভয়েস (key লাগবে)</option></select></div>
             <div><label>কণ্ঠ</label><select id="ttsVoice"></select></div>
           </div>
           <label>বলার ধরন (Gemini — ঐচ্ছিক)</label>
@@ -359,6 +371,13 @@
     <section class="view" id="view-stt">
       <div class="grid2">
         <div class="panel">
+          <h3 style="margin:0">🗣️ ফ্রি: লাইভ ডিক্টেশন</h3>
+          <p class="hint">মুখে বলো, সাথে সাথে লেখা হবে। কোনো key লাগে না (Chrome/Edge)।</p>
+          <div class="row">
+            <div><label>যে ভাষায় বলবে</label><select id="sttLiveLang"><option value="bn-BD">বাংলা (বাংলাদেশ)</option><option value="bn-IN">বাংলা (ভারত)</option><option value="en-US">English</option><option value="hi-IN">हिन्दी</option><option value="ar-SA">العربية</option></select></div>
+            <button class="btn" id="sttLive">🗣️ লাইভ ডিক্টেশন (ফ্রি)</button>
+          </div>
+          <h3 style="margin:10px 0 0">📁 অডিও ফাইল / রেকর্ডিং থেকে (Gemini key)</h3>
           <div class="row">
             <button class="btn ghost" id="sttRec">⏺ রেকর্ড শুরু করো</button>
             <label class="btn ghost">📁 অডিও/ভিডিও ফাইল<input type="file" id="sttFile" accept="audio/*,video/*" hidden></label>
@@ -384,7 +403,8 @@
     <!-- SETTINGS -->
     <section class="view" id="view-settings">
       <div class="panel narrow">
-        <h3>🔑 Google Gemini API Key</h3>
+        <h3>🔑 Google Gemini API Key (ঐচ্ছিক — সেরা কোয়ালিটির জন্য)</h3>
+        <p class="hint">key না দিলেও সাইট ফ্রি মোডে চলবে। key দিলে Gemini/Imagen/Veo ব্যবহার হবে: ভালো কোয়ালিটি, সাউন্ডসহ ৮ সেকেন্ডের ভিডিও, AI নিজে ভিডিও দেখে বিশ্লেষণ, ছবি এডিট।</p>
         <p>ফ্রি key নিতে <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>-এ যাও → "Create API key" → কপি করে নিচে পেস্ট করো।</p>
         <div class="row">
           <input type="password" id="apiKey" placeholder="AIza..." autocomplete="off">
@@ -392,6 +412,14 @@
           <button class="btn ghost" id="testKey">টেস্ট করো</button>
         </div>
         <p class="hint">🔒 key শুধু তোমার ব্রাউজারে (localStorage) থাকে, সরাসরি Google-এ যায়। অন্য কোথাও পাঠানো হয় না। চ্যাট, সামারি, অনুবাদ সাধারণত ফ্রি টিয়ারে চলে। Imagen ও Veo ভিডিওর জন্য Google Cloud billing চালু থাকা লাগতে পারে।</p>
+
+        <h3>🤗 ফ্রি ভিডিওর জন্য Hugging Face টোকেন (ঐচ্ছিক, ফ্রি)</h3>
+        <p>টোকেন ছাড়াও ফ্রি ভিডিও চলে, কিন্তু দিনে অল্প কয়েকটা। একটা <b>ফ্রি</b> Hugging Face অ্যাকাউন্ট খুলে <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">huggingface.co/settings/tokens</a> থেকে "Read" টোকেন বানিয়ে এখানে দিলে কোটা বাড়বে। কোনো কার্ড লাগে না।</p>
+        <div class="row">
+          <input type="password" id="hfToken" placeholder="hf_..." autocomplete="off">
+        </div>
+        <div class="model-grid"><label>ফ্রি ভিডিও Space (না বুঝলে বদলিও না)<input id="freeSpace"></label></div>
+        <div class="row"><button class="btn" id="saveHf">সেভ করো</button></div>
 
         <h3>🧠 মডেল (নতুন মডেল আসলে এখানে নাম বদলে দিও)</h3>
         <div class="model-grid">
