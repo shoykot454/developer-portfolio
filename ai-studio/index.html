@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Studio</title>
+  <meta name="description" content="ইমেজ, ভিডিও, ভিডিও রিমেক, চ্যাট, সামারি, অনুবাদ, কনটেন্ট রাইটিং, ভয়েস — সব এক জায়গায়।">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <!-- ============ SIDEBAR ============ -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="logo">✦</div>
+      <div>
+        <div class="brand-name">AI Studio</div>
+        <div class="brand-sub">by Shawon Shaikat</div>
+      </div>
+    </div>
+    <nav class="nav">
+      <div class="nav-group">শুরু</div>
+      <button class="nav-item active" data-view="home"><span>🏠</span>হোম</button>
+      <button class="nav-item" data-view="chat"><span>💬</span>AI চ্যাট</button>
+
+      <div class="nav-group">ক্রিয়েট</div>
+      <button class="nav-item" data-view="image"><span>🎨</span>ইমেজ তৈরি</button>
+      <button class="nav-item" data-view="imgedit"><span>🪄</span>ইমেজ এডিট</button>
+      <button class="nav-item" data-view="video"><span>🎬</span>ভিডিও তৈরি</button>
+      <button class="nav-item" data-view="remake"><span>🔁</span>ভিডিও রিমেক</button>
+
+      <div class="nav-group">লেখা ও টেক্সট</div>
+      <button class="nav-item" data-view="summary"><span>📝</span>সামারাইজ</button>
+      <button class="nav-item" data-view="writer"><span>✍️</span>কনটেন্ট রাইটার</button>
+      <button class="nav-item" data-view="translate"><span>🌐</span>অনুবাদ</button>
+      <button class="nav-item" data-view="describe"><span>🔍</span>ছবি থেকে লেখা</button>
+
+      <div class="nav-group">অডিও</div>
+      <button class="nav-item" data-view="tts"><span>🔊</span>টেক্সট থেকে ভয়েস</button>
+      <button class="nav-item" data-view="stt"><span>🎙️</span>ভয়েস থেকে টেক্সট</button>
+
+      <div class="nav-group">অন্যান্য</div>
+      <button class="nav-item" data-view="settings"><span>⚙️</span>সেটিংস / API Key</button>
+      <a class="nav-item" href="../index.html"><span>←</span>পোর্টফোলিও</a>
+    </nav>
+  </aside>
+
+  <!-- ============ MAIN ============ -->
+  <main class="main">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" id="menuBtn" aria-label="মেনু">☰</button>
+      <h1 id="viewTitle">হোম</h1>
+      <div class="topbar-right">
+        <span class="key-status" id="keyStatus">API key নেই</span>
+        <button class="icon-btn" id="themeBtn" aria-label="থিম পরিবর্তন">◐</button>
+      </div>
+    </header>
+
+    <!-- HOME -->
+    <section class="view active" id="view-home">
+      <div class="hero">
+        <h2>তোমার সব AI কাজ, <span class="grad">এক জায়গায়</span></h2>
+        <p>ইমেজ বানাও, ভিডিও বানাও, কোনো ভিডিও দেখে তার মতো নতুন ভিডিও বানাও, লেখা সংক্ষেপ করো, অনুবাদ করো, স্ক্রিপ্ট লেখাও, ভয়েস বানাও।</p>
+        <div class="notice" id="homeNotice">
+          শুরু করতে <b>সেটিংস</b>-এ তোমার ফ্রি <b>Google Gemini API key</b> দাও। key ছাড়াও ইমেজ তৈরি আর চ্যাট ফ্রি মোডে চলবে।
+          <button class="btn small" data-goto="settings">API key দাও</button>
+        </div>
+      </div>
+      <div class="cards">
+        <button class="card" data-goto="image"><div class="card-ico">🎨</div><h3>ইমেজ তৈরি</h3><p>লিখে দাও, AI ছবি এঁকে দেবে</p></button>
+        <button class="card" data-goto="imgedit"><div class="card-ico">🪄</div><h3>ইমেজ এডিট</h3><p>ছবি দাও, বলো কী বদলাতে হবে</p></button>
+        <button class="card" data-goto="video"><div class="card-ico">🎬</div><h3>ভিডিও তৈরি</h3><p>টেক্সট বা ছবি থেকে AI ভিডিও</p></button>
+        <button class="card hot" data-goto="remake"><div class="card-ico">🔁</div><h3>ভিডিও রিমেক</h3><p>রেফারেন্স ভিডিও দাও, একই রকম নতুন ভিডিও পাও</p></button>
+        <button class="card" data-goto="chat"><div class="card-ico">💬</div><h3>AI চ্যাট</h3><p>যেকোনো প্রশ্ন, বাংলায় উত্তর</p></button>
+        <button class="card" data-goto="summary"><div class="card-ico">📝</div><h3>সামারাইজ</h3><p>বড় লেখা, PDF বা ভিডিও সংক্ষেপে</p></button>
+        <button class="card" data-goto="writer"><div class="card-ico">✍️</div><h3>কনটেন্ট রাইটার</h3><p>ক্যাপশন, স্ক্রিপ্ট, ব্লগ, হ্যাশট্যাগ</p></button>
+        <button class="card" data-goto="translate"><div class="card-ico">🌐</div><h3>অনুবাদ</h3><p>বাংলা ⇄ ইংরেজি ও আরও অনেক ভাষা</p></button>
+        <button class="card" data-goto="describe"><div class="card-ico">🔍</div><h3>ছবি থেকে লেখা</h3><p>OCR, বর্ণনা, প্রম্পট বের করা</p></button>
+        <button class="card" data-goto="tts"><div class="card-ico">🔊</div><h3>টেক্সট থেকে ভয়েস</h3><p>লেখাকে প্রাকৃতিক কণ্ঠে শোনাও</p></button>
+        <button class="card" data-goto="stt"><div class="card-ico">🎙️</div><h3>ভয়েস থেকে টেক্সট</h3><p>রেকর্ড বা অডিও ফাইল থেকে লেখা</p></button>
+      </div>
+    </section>
+
+    <!-- CHAT -->
+    <section class="view" id="view-chat">
+      <div class="chat">
+        <div class="chat-log" id="chatLog">
+          <div class="msg ai"><div class="bubble">আসসালামু আলাইকুম! 👋 আমি তোমার AI সহকারী। যেকোনো প্রশ্ন করো।</div></div>
+        </div>
+        <form class="chat-input" id="chatForm">
+          <label class="icon-btn attach" title="ছবি সংযুক্ত করো">📎<input type="file" id="chatFile" accept="image/*" hidden></label>
+          <textarea id="chatText" rows="1" placeholder="এখানে লেখো... (Enter = পাঠাও, Shift+Enter = নতুন লাইন)"></textarea>
+          <button class="btn" type="submit" id="chatSend">পাঠাও</button>
+        </form>
+        <div class="chat-meta"><span id="chatAttachName"></span><button class="link-btn" id="chatClear">চ্যাট মুছে ফেলো</button></div>
+      </div>
+    </section>
+
+    <!-- IMAGE GEN -->
+    <section class="view" id="view-image">
+      <div class="grid2">
+        <div class="panel">
+          <label>কী ছবি চাও? (প্রম্পট)</label>
+          <textarea id="imgPrompt" rows="5" placeholder="যেমন: বৃষ্টির রাতে ঢাকার রিকশা, নিয়ন লাইট, সিনেমাটিক"></textarea>
+          <div class="chips" id="imgStyles">
+            <button class="chip active" data-style="">কোনো স্টাইল নয়</button>
+            <button class="chip" data-style="photorealistic, ultra detailed, 8k photography">রিয়েলিস্টিক</button>
+            <button class="chip" data-style="anime style, vibrant colors, detailed illustration">অ্যানিমে</button>
+            <button class="chip" data-style="3D cartoon render, soft lighting, cute characters">3D কার্টুন</button>
+            <button class="chip" data-style="cinematic film still, dramatic lighting, shallow depth of field">সিনেমাটিক</button>
+            <button class="chip" data-style="watercolor painting, soft textures">জলরং</button>
+            <button class="chip" data-style="digital art, concept art, trending on artstation">ডিজিটাল আর্ট</button>
+            <button class="chip" data-style="minimal flat vector illustration, clean shapes">ভেক্টর</button>
+            <button class="chip" data-style="logo design, simple, iconic, vector, white background">লোগো</button>
+          </div>
+          <div class="row">
+            <div><label>মাপ</label>
+              <select id="imgRatio"><option value="1:1">১:১ বর্গ</option><option value="16:9">১৬:৯ ইউটিউব</option><option value="9:16">৯:১৬ রিল/শর্টস</option><option value="4:3">৪:৩</option><option value="3:4">৩:৪</option></select></div>
+            <div><label>কয়টা</label>
+              <select id="imgCount"><option>1</option><option>2</option><option>3</option><option>4</option></select></div>
+            <div><label>ইঞ্জিন</label>
+              <select id="imgEngine"><option value="imagen">Imagen (Gemini key)</option><option value="gemini">Gemini Image (Gemini key)</option><option value="free">ফ্রি (Pollinations, key লাগে না)</option></select></div>
+          </div>
+          <div class="row">
+            <button class="btn ghost" id="imgEnhance">✨ প্রম্পট উন্নত করো</button>
+            <button class="btn" id="imgGo">🎨 ছবি তৈরি করো</button>
+          </div>
+        </div>
+        <div class="panel output">
+          <div class="out-empty" id="imgEmpty">তৈরি করা ছবি এখানে দেখাবে</div>
+          <div class="gallery" id="imgOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- IMAGE EDIT -->
+    <section class="view" id="view-imgedit">
+      <div class="grid2">
+        <div class="panel">
+          <label>যে ছবি এডিট করবে</label>
+          <label class="drop" id="editDrop"><input type="file" id="editFile" accept="image/*" hidden><span>📁 ছবি বেছে নাও বা এখানে টেনে আনো</span><img id="editPreview" alt="" hidden></label>
+          <label>কী পরিবর্তন করবে?</label>
+          <textarea id="editPrompt" rows="4" placeholder="যেমন: ব্যাকগ্রাউন্ড সমুদ্র সৈকত করে দাও / অ্যানিমে স্টাইলে বানাও / লাল টি-শার্ট পরিয়ে দাও"></textarea>
+          <div class="chips" id="editQuick">
+            <button class="chip" data-q="Remove the background and make it pure white.">ব্যাকগ্রাউন্ড সরাও</button>
+            <button class="chip" data-q="Convert this image into anime style, keep the same composition.">অ্যানিমে বানাও</button>
+            <button class="chip" data-q="Convert this into a 3D cartoon character render.">3D কার্টুন</button>
+            <button class="chip" data-q="Enhance quality, sharpen details, improve lighting and colors.">কোয়ালিটি বাড়াও</button>
+            <button class="chip" data-q="Colorize this photo naturally.">রঙিন করো</button>
+          </div>
+          <button class="btn" id="editGo">🪄 এডিট করো</button>
+          <p class="hint">Gemini Image মডেল দিয়ে চলে — Gemini API key লাগবে।</p>
+        </div>
+        <div class="panel output">
+          <div class="out-empty" id="editEmpty">এডিট করা ছবি এখানে দেখাবে</div>
+          <div class="gallery" id="editOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIDEO GEN -->
+    <section class="view" id="view-video">
+      <div class="grid2">
+        <div class="panel">
+          <label>কেমন ভিডিও চাও?</label>
+          <textarea id="vidPrompt" rows="6" placeholder="যেমন: একটা ছোট্ট বিড়াল জানালার পাশে বসে বৃষ্টি দেখছে, ক্যামেরা ধীরে ধীরে কাছে যাচ্ছে, নরম আলো"></textarea>
+          <label>শুরুর ছবি (ঐচ্ছিক — ছবি থেকে ভিডিও)</label>
+          <label class="drop small" id="vidDrop"><input type="file" id="vidImage" accept="image/*" hidden><span>🖼️ ছবি দিলে সেই ছবিটা নড়েচড়ে ভিডিও হবে</span><img id="vidImgPreview" alt="" hidden></label>
+          <div class="row">
+            <div><label>মাপ</label><select id="vidRatio"><option value="16:9">১৬:৯ ইউটিউব</option><option value="9:16">৯:১৬ রিল/শর্টস</option></select></div>
+            <div><label>যা চাও না (নেগেটিভ)</label><input id="vidNeg" placeholder="blurry, text, watermark"></div>
+          </div>
+          <div class="row">
+            <button class="btn ghost" id="vidEnhance">✨ প্রম্পট উন্নত করো</button>
+            <button class="btn" id="vidGo">🎬 ভিডিও তৈরি করো</button>
+          </div>
+          <p class="hint">Google Veo দিয়ে চলে (Gemini API key, পেইড টিয়ার লাগে)। প্রতিটা ক্লিপ সাধারণত ৮ সেকেন্ডের, তৈরি হতে ১–৬ মিনিট লাগে।</p>
+        </div>
+        <div class="panel output">
+          <div class="out-empty" id="vidEmpty">তৈরি করা ভিডিও এখানে দেখাবে</div>
+          <div class="progress" id="vidProgress" hidden><div class="spinner"></div><span id="vidStatus">শুরু হচ্ছে...</span></div>
+          <div id="vidOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIDEO REMAKE -->
+    <section class="view" id="view-remake">
+      <div class="steps">
+        <div class="step-pill on" id="st1">১. রেফারেন্স ভিডিও</div>
+        <div class="step-pill" id="st2">২. AI বিশ্লেষণ ও প্রম্পট</div>
+        <div class="step-pill" id="st3">৩. নতুন ভিডিও</div>
+      </div>
+      <div class="grid2">
+        <div class="panel">
+          <label>রেফারেন্স ভিডিও (সর্বোচ্চ ~১৮ MB)</label>
+          <label class="drop" id="rmDrop"><input type="file" id="rmFile" accept="video/*" hidden><span>📼 ভিডিও বেছে নাও বা এখানে টেনে আনো</span></label>
+          <video id="rmPreview" controls hidden></video>
+          <label>নতুন ভিডিওতে কী ভিন্ন হবে?</label>
+          <div class="row">
+            <div><label>স্টাইল</label>
+              <select id="rmStyle">
+                <option value="same visual style as the reference">রেফারেন্সের মতোই</option>
+                <option value="cinematic live-action, realistic">সিনেমাটিক রিয়েলিস্টিক</option>
+                <option value="anime style animation">অ্যানিমে</option>
+                <option value="3D animated cartoon style">3D কার্টুন</option>
+                <option value="2D hand-drawn cartoon style">2D কার্টুন</option>
+                <option value="claymation stop-motion style">ক্লে-মেশন</option>
+              </select></div>
+            <div><label>কতটা ভিন্ন?</label>
+              <select id="rmStrength">
+                <option value="very close to the reference, only small changes">খুব কাছাকাছি</option>
+                <option value="similar structure and pacing, but new characters, setting details and colors" selected>মাঝামাঝি</option>
+                <option value="same concept and emotion, but a creative fresh take with different setting and characters">অনেক ভিন্ন / ক্রিয়েটিভ</option>
+              </select></div>
+          </div>
+          <div class="row">
+            <div><label>মাপ</label><select id="rmRatio"><option value="9:16">৯:১৬ রিল/শর্টস</option><option value="16:9">১৬:৯ ইউটিউব</option></select></div>
+          </div>
+          <label>নিজের নির্দেশনা (ঐচ্ছিক)</label>
+          <textarea id="rmNote" rows="3" placeholder="যেমন: চরিত্রটা বাংলাদেশি ছেলে হবে, গ্রামের পরিবেশ, ডায়লগ বাংলায়"></textarea>
+          <label class="check"><input type="checkbox" id="rmUseFrame"> প্লেয়ারে এখন যে ফ্রেমটা দেখা যাচ্ছে সেটা শুরুর ছবি হিসেবে ব্যবহার করো (রেফারেন্সের আরও কাছাকাছি হবে)</label>
+          <button class="btn" id="rmAnalyze">🔍 ধাপ ১: ভিডিও বিশ্লেষণ করো</button>
+        </div>
+        <div class="panel output">
+          <div class="out-empty" id="rmEmpty">ভিডিও দিয়ে "বিশ্লেষণ করো" চাপো। AI ভিডিওর দৃশ্য, ক্যামেরা, মুড, স্টাইল বুঝে একটা নতুন প্রম্পট লিখে দেবে।</div>
+          <div id="rmAnalysis" hidden>
+            <h3>📋 AI বিশ্লেষণ</h3>
+            <div class="md" id="rmAnalysisText"></div>
+            <label>নতুন ভিডিওর প্রম্পট (চাইলে বদলাও)</label>
+            <textarea id="rmPrompt" rows="8"></textarea>
+            <button class="btn" id="rmGo">🎬 ধাপ ২: রিমেক ভিডিও তৈরি করো</button>
+          </div>
+          <div class="progress" id="rmProgress" hidden><div class="spinner"></div><span id="rmStatus"></span></div>
+          <div id="rmOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SUMMARY -->
+    <section class="view" id="view-summary">
+      <div class="grid2">
+        <div class="panel">
+          <div class="tabs" id="sumTabs">
+            <button class="tab active" data-tab="text">লেখা</button>
+            <button class="tab" data-tab="file">ফাইল (PDF/TXT)</button>
+            <button class="tab" data-tab="media">ভিডিও/অডিও</button>
+          </div>
+          <div data-pane="text"><textarea id="sumText" rows="10" placeholder="এখানে বড় লেখা পেস্ট করো..."></textarea></div>
+          <div data-pane="file" hidden><label class="drop small"><input type="file" id="sumFile" accept=".pdf,.txt,.md,.csv,.html" hidden><span id="sumFileName">📄 PDF বা টেক্সট ফাইল বেছে নাও</span></label></div>
+          <div data-pane="media" hidden><label class="drop small"><input type="file" id="sumMedia" accept="video/*,audio/*" hidden><span id="sumMediaName">🎞️ ভিডিও বা অডিও বেছে নাও (সর্বোচ্চ ~১৮ MB)</span></label></div>
+          <div class="row">
+            <div><label>ধরন</label>
+              <select id="sumMode">
+                <option value="a short summary in 3-4 sentences">ছোট সারাংশ</option>
+                <option value="key points as a bullet list">মূল পয়েন্ট (বুলেট)</option>
+                <option value="a detailed summary with headings">বিস্তারিত</option>
+                <option value="a TL;DR in one line, then 5 key takeaways and action items">TL;DR + করণীয়</option>
+                <option value="study notes with key terms explained, plus 5 quiz questions with answers">স্টাডি নোট + কুইজ</option>
+              </select></div>
+            <div><label>উত্তরের ভাষা</label><select id="sumLang" class="lang-select"></select></div>
+          </div>
+          <button class="btn" id="sumGo">📝 সামারাইজ করো</button>
+        </div>
+        <div class="panel output"><div class="out-empty">সারাংশ এখানে দেখাবে</div><div class="md result" id="sumOut"></div></div>
+      </div>
+    </section>
+
+    <!-- WRITER -->
+    <section class="view" id="view-writer">
+      <div class="grid2">
+        <div class="panel">
+          <label>কী লিখবে?</label>
+          <select id="wrType">
+            <option value="a catchy Facebook post caption with emojis and hashtags">ফেসবুক ক্যাপশন</option>
+            <option value="a YouTube video script with hook, intro, main sections, and call to action, with scene/visual notes">ইউটিউব স্ক্রিপ্ট</option>
+            <option value="a 30-60 second Reels/Shorts script with a strong 3-second hook, scene by scene with on-screen text">রিল/শর্টস স্ক্রিপ্ট</option>
+            <option value="10 click-worthy YouTube titles plus an SEO-optimized description and tags">ইউটিউব টাইটেল + ডেসক্রিপশন</option>
+            <option value="30 relevant hashtags grouped by reach (popular, medium, niche)">হ্যাশট্যাগ</option>
+            <option value="an SEO-friendly blog article with headings">ব্লগ আর্টিকেল</option>
+            <option value="a professional email">ইমেইল</option>
+            <option value="a persuasive product description for online selling">প্রোডাক্ট ডেসক্রিপশন</option>
+            <option value="a short engaging story">গল্প</option>
+            <option value="a detailed AI image/video generation prompt in English">AI প্রম্পট</option>
+          </select>
+          <label>বিষয় / বিস্তারিত</label>
+          <textarea id="wrTopic" rows="6" placeholder="যেমন: ৪৮ লজ অফ পাওয়ার – ল ১: কখনো মালিককে ছাড়িয়ে যেও না"></textarea>
+          <div class="row">
+            <div><label>টোন</label><select id="wrTone"><option>friendly</option><option>professional</option><option>funny</option><option>motivational</option><option>emotional</option><option>dramatic</option></select></div>
+            <div><label>দৈর্ঘ্য</label><select id="wrLen"><option value="short">ছোট</option><option value="medium" selected>মাঝারি</option><option value="long">বড়</option></select></div>
+            <div><label>ভাষা</label><select id="wrLang" class="lang-select"></select></div>
+          </div>
+          <button class="btn" id="wrGo">✍️ লেখো</button>
+        </div>
+        <div class="panel output"><div class="out-empty">লেখা এখানে দেখাবে</div><div class="md result" id="wrOut"></div></div>
+      </div>
+    </section>
+
+    <!-- TRANSLATE -->
+    <section class="view" id="view-translate">
+      <div class="grid2">
+        <div class="panel">
+          <label>যা অনুবাদ করবে</label>
+          <textarea id="trText" rows="10" placeholder="এখানে লেখো..."></textarea>
+          <div class="row">
+            <div><label>কোন ভাষায়</label><select id="trLang" class="lang-select" data-default="English"></select></div>
+            <div><label>স্টাইল</label><select id="trStyle"><option value="natural and fluent">স্বাভাবিক</option><option value="formal">ফর্মাল</option><option value="casual, conversational">সাধারণ কথ্য</option><option value="literal, word-for-word">শব্দে শব্দে</option></select></div>
+          </div>
+          <button class="btn" id="trGo">🌐 অনুবাদ করো</button>
+        </div>
+        <div class="panel output"><div class="out-empty">অনুবাদ এখানে দেখাবে</div><div class="md result" id="trOut"></div></div>
+      </div>
+    </section>
+
+    <!-- DESCRIBE -->
+    <section class="view" id="view-describe">
+      <div class="grid2">
+        <div class="panel">
+          <label class="drop" id="dsDrop"><input type="file" id="dsFile" accept="image/*" hidden><span>🖼️ ছবি বেছে নাও</span><img id="dsPreview" alt="" hidden></label>
+          <div class="row">
+            <div><label>কী চাও?</label>
+              <select id="dsMode">
+                <option value="Extract ALL text from this image exactly as written (OCR). Keep the original language and layout.">লেখা বের করো (OCR)</option>
+                <option value="Describe this image in detail.">বিস্তারিত বর্ণনা</option>
+                <option value="Write a detailed English prompt that could recreate this image with an AI image generator. Include subject, style, lighting, camera, colors. Output only the prompt.">AI প্রম্পট বানাও</option>
+                <option value="Write 3 catchy social media captions for this image with hashtags.">ক্যাপশন বানাও</option>
+                <option value="Solve or explain whatever is shown in this image step by step (e.g. math problem, diagram, chart).">সমাধান / ব্যাখ্যা</option>
+              </select></div>
+            <div><label>ভাষা</label><select id="dsLang" class="lang-select"></select></div>
+          </div>
+          <button class="btn" id="dsGo">🔍 বিশ্লেষণ করো</button>
+        </div>
+        <div class="panel output"><div class="out-empty">ফলাফল এখানে দেখাবে</div><div class="md result" id="dsOut"></div></div>
+      </div>
+    </section>
+
+    <!-- TTS -->
+    <section class="view" id="view-tts">
+      <div class="grid2">
+        <div class="panel">
+          <label>যা শোনাতে চাও</label>
+          <textarea id="ttsText" rows="8" placeholder="এখানে লেখো..."></textarea>
+          <div class="row">
+            <div><label>ইঞ্জিন</label><select id="ttsEngine"><option value="gemini">Gemini ভয়েস (key লাগবে)</option><option value="browser">ব্রাউজার ভয়েস (ফ্রি)</option></select></div>
+            <div><label>কণ্ঠ</label><select id="ttsVoice"></select></div>
+          </div>
+          <label>বলার ধরন (Gemini — ঐচ্ছিক)</label>
+          <input id="ttsStyle" placeholder="যেমন: গম্ভীর ও নাটকীয়ভাবে বলো / হাসিখুশি ভাবে">
+          <button class="btn" id="ttsGo">🔊 ভয়েস তৈরি করো</button>
+        </div>
+        <div class="panel output"><div class="out-empty">অডিও এখানে দেখাবে</div><div id="ttsOut"></div></div>
+      </div>
+    </section>
+
+    <!-- STT -->
+    <section class="view" id="view-stt">
+      <div class="grid2">
+        <div class="panel">
+          <div class="row">
+            <button class="btn ghost" id="sttRec">⏺ রেকর্ড শুরু করো</button>
+            <label class="btn ghost">📁 অডিও/ভিডিও ফাইল<input type="file" id="sttFile" accept="audio/*,video/*" hidden></label>
+          </div>
+          <div id="sttSrc" class="hint">কোনো অডিও নেওয়া হয়নি</div>
+          <audio id="sttAudio" controls hidden></audio>
+          <div class="row">
+            <div><label>আউটপুট</label>
+              <select id="sttMode">
+                <option value="Transcribe this audio exactly, word for word, in its original language.">হুবহু লেখা</option>
+                <option value="Transcribe this audio with timestamps [mm:ss] and speaker labels.">টাইমস্ট্যাম্প + স্পিকার</option>
+                <option value="Create SRT subtitle file content for this audio.">SRT সাবটাইটেল</option>
+                <option value="Transcribe and then translate this audio into the selected language.">লেখা + অনুবাদ</option>
+              </select></div>
+            <div><label>ভাষা (অনুবাদের জন্য)</label><select id="sttLang" class="lang-select"></select></div>
+          </div>
+          <button class="btn" id="sttGo">🎙️ টেক্সট বানাও</button>
+        </div>
+        <div class="panel output"><div class="out-empty">টেক্সট এখানে দেখাবে</div><div class="md result" id="sttOut"></div></div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="view" id="view-settings">
+      <div class="panel narrow">
+        <h3>🔑 Google Gemini API Key</h3>
+        <p>ফ্রি key নিতে <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>-এ যাও → "Create API key" → কপি করে নিচে পেস্ট করো।</p>
+        <div class="row">
+          <input type="password" id="apiKey" placeholder="AIza..." autocomplete="off">
+          <button class="btn" id="saveKey">সেভ করো</button>
+          <button class="btn ghost" id="testKey">টেস্ট করো</button>
+        </div>
+        <p class="hint">🔒 key শুধু তোমার ব্রাউজারে (localStorage) থাকে, সরাসরি Google-এ যায়। অন্য কোথাও পাঠানো হয় না। চ্যাট, সামারি, অনুবাদ সাধারণত ফ্রি টিয়ারে চলে। Imagen ও Veo ভিডিওর জন্য Google Cloud billing চালু থাকা লাগতে পারে।</p>
+
+        <h3>🧠 মডেল (নতুন মডেল আসলে এখানে নাম বদলে দিও)</h3>
+        <div class="model-grid">
+          <label>টেক্সট / চ্যাট<input id="mText"></label>
+          <label>Imagen ইমেজ<input id="mImagen"></label>
+          <label>Gemini ইমেজ / এডিট<input id="mImage"></label>
+          <label>Veo ভিডিও<input id="mVideo"></label>
+          <label>ভয়েস (TTS)<input id="mTts"></label>
+        </div>
+        <div class="row"><button class="btn" id="saveModels">মডেল সেভ করো</button><button class="btn ghost" id="resetModels">ডিফল্টে ফেরাও</button></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="overlay" id="overlay"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
