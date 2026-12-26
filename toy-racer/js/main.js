@@ -8,6 +8,7 @@ import { CHASERS, marker } from './chasers.js';
 import { Sound } from './audio.js';
 
 const $ = id => document.getElementById(id), bn = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
+import { Wheel, Tilt } from './steer.js';
 const store = { get: k => { try { return +localStorage.getItem('toyrace.' + k) || 0; } catch { return 0; } }, set: (k, v) => { try { localStorage.setItem('toyrace.' + k, v); } catch { } } };
 const V3 = THREE.Vector3, snd = new Sound(), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let stage, track, car, trail, fx, rain, worlds = [], W;
@@ -18,6 +19,7 @@ const perk = k => CARS[G.car].perk[k];
 const C = { x: 0, d: 0, y: 0, vy: 0, h: 0, vx: 0, v: 0, air: false, airT: 0, kind: 'wood', slip: 0, g0: 0, pitch: 0, roll: 0, sq: 0, sqv: 0, steer: 0, wetT: 0, combo: 0 };
 // the chase: one of the CHASERS runs behind the car and strikes at the circle on the ground
 const CH = { on: false, mode: '', t: 0, gap: 20, x: 0, lx: 0, lock: 0, aim: 0, hit: 0, warn: 0, n: 0, kind: 0, auto: 0, f: 0, spin: 0 };
+let wheel, tilt, startGame;
 const inp = { dx: 0, s: 0, key: 0, touch: null };
 
 // ------------------------------------------------------------ simulation (fixed step)
@@ -179,8 +181,8 @@ const H = 1 / 120; let acc = 0, last = 0;
 function tick(dt) {
   G.t += dt; G.mt += dt; stage.fade = damp(stage.fade, 1, 3.5, dt);
   if (G.mode === 'play' || G.mode === 'title' || G.mode === 'finish') {
-    acc += dt; while (acc > H) { acc -= H; const s = G.mode === 'play' && !G.auto ? (inp.key || inp.s) * (CH.spin > .5 ? -1 : 1) : bot(); if (handle(step(H, s))) break; }
-    if (G.mode === 'play') { $('dist').textContent = bn(score()); $('bar').style.transform = `scaleX(${clamp(C.d / total(), 0, 1)})`; if (C.d > track.end) { go('finish'); G.base += Math.floor(C.d); snd.win(); banner(G.world ? 'দারুণ! আবার গ্রিনহাউসে' : 'দারুণ! এবার বৃষ্টির ঝরনা'); } }
+    tilt.update(dt); acc += dt; while (acc > H) { acc -= H; const s = G.mode === 'play' && !G.auto ? (inp.key || (wheel.held ? wheel.v : inp.touch ? inp.s : tilt.v)) * (CH.spin > .5 ? -1 : 1) : bot(); if (handle(step(H, s))) break; }
+    wheel.draw(C.steer); if (G.mode === 'play') { $('dist').textContent = bn(score()); $('bar').style.transform = `scaleX(${clamp(C.d / total(), 0, 1)})`; if (C.d > track.end) { go('finish'); G.base += Math.floor(C.d); snd.win(); banner(G.world ? 'দারুণ! আবার গ্রিনহাউসে' : 'দারুণ! এবার বৃষ্টির ঝরনা'); } }
     else if (G.mode === 'title' && C.d > track.end) load(1 - G.world, 0);
     if (G.mode === 'finish' && G.mt > 1.0) { stage.fade = Math.max(0, 1 - (G.mt - 1.0) / .7); if (G.mt > 1.7) { const w = 1 - G.world, r = G.round + (w === 0 ? 1 : 0); load(w, r); stage.fade = 0; go('play'); hud(); } }
   }
@@ -220,10 +222,19 @@ function controls() {
   cv.addEventListener('pointermove', e => { const t = inp.touch; if (!t || t.id !== e.pointerId) return; inp.dx += t.l - e.clientX; t.l = e.clientX; const R = clamp(innerWidth * .17, 45, 110); let d = e.clientX - t.x; if (Math.abs(d) > R) { t.x = e.clientX - Math.sign(d) * R; d = Math.sign(d) * R; } inp.s = d / R; });
   for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(k, end);
   const keys = {}; const upd = () => { inp.key = ((keys.ArrowRight || keys.KeyD) ? 1 : 0) - ((keys.ArrowLeft || keys.KeyA) ? 1 : 0); };
-  addEventListener('keydown', e => { keys[e.code] = 1; upd(); if (e.repeat) return; if (e.code === 'Space' || e.code === 'Enter') { if (document.activeElement?.tagName === 'BUTTON') return; if (G.mode === 'title' || G.mode === 'over') newGame(); else if (G.mode === 'pause') go('play'); e.preventDefault(); } if (G.mode === 'garage') { if (e.code === 'ArrowLeft') garageMove(-1); if (e.code === 'ArrowRight') garageMove(1); if (e.code === 'Escape') garageBack(); } if (e.code === 'Escape' || e.code === 'KeyP') pause(); if (e.code.startsWith('Arrow')) e.preventDefault(); });
+  addEventListener('keydown', e => { keys[e.code] = 1; upd(); if (e.repeat) return; if (e.code === 'Space' || e.code === 'Enter') { if (document.activeElement?.tagName === 'BUTTON') return; if (G.mode === 'title' || G.mode === 'over') startGame(); else if (G.mode === 'pause') go('play'); e.preventDefault(); } if (G.mode === 'garage') { if (e.code === 'ArrowLeft') garageMove(-1); if (e.code === 'ArrowRight') garageMove(1); if (e.code === 'Escape') garageBack(); } if (e.code === 'Escape' || e.code === 'KeyP') pause(); if (e.code.startsWith('Arrow')) e.preventDefault(); });
   addEventListener('keyup', e => { keys[e.code] = 0; upd(); }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; upd(); pause(true); }); document.addEventListener('visibilitychange', () => document.hidden && pause(true));
   const hd = v => { stage.setLite(!v); $('hd').textContent = v ? 'ছবি: HD' : 'ছবি: দ্রুত'; $('hd').setAttribute('aria-pressed', v); }; if (store.get('lite')) hd(false); $('hd').onclick = () => { const v = !stage.lite; store.set('lite', +v); hd(!v); };
   $('play').onclick = $('again').onclick = newGame; $('toG').onclick = $('toG2').onclick = garage; $('gPrev').onclick = () => garageMove(-1); $('gNext').onclick = () => garageMove(1); $('gGo').onclick = garageGo; $('gBack').onclick = garageBack; $('resume').onclick = () => { snd.init(); go('play'); }; $('restart').onclick = newGame; $('pauseB').onclick = () => pause(); $('mute').onclick = () => { snd.mute(snd.on); $('mute').classList.toggle('off', !snd.on); $('mute').setAttribute('aria-pressed', String(!snd.on)); };
+  // wheel and tilt, each with a switch on the title and pause cards. Stored as 0 unset, 1 on, 2 off.
+  wheel = new Wheel($('wheel')); tilt = new Tilt(); const touch = matchMedia('(pointer:coarse)').matches, label = (k, v, t) => document.querySelectorAll(`[data-sw=${k}]`).forEach(b => { b.setAttribute('aria-pressed', v); b.lastElementChild.textContent = t ?? (v ? 'চালু' : 'বন্ধ'); }), say = t => document.querySelectorAll('.msg').forEach(m => m.textContent = t);
+  let wantW = (store.get('wheel') || (touch ? 1 : 2)) === 1, wantT = (store.get('tilt') || (touch ? 1 : 2)) === 1, busy = false;
+  const setW = v => { wantW = v; $('wheel').hidden = !v; if (!v) wheel.drop(); label('wheel', v); };
+  const setT = async v => { if (busy) return; if (!v) { wantT = false; tilt.stop(); label('tilt', false); say(''); return; } busy = true; wantT = true; store.set('tilt', 1); label('tilt', true, '…'); const ok = await tilt.start(); busy = false; wantT = ok; label('tilt', ok); say(ok ? 'ফোন ডানে-বামে কাত করো, গাড়ি ঘুরবে।' : 'এখানে জাইরো পাওয়া গেল না। ফোনের Chrome বা Safari-তে খুলে অনুমতি দিলে চলবে। আপাতত স্টিয়ারিং বা আঙুল দিয়ে চালাও।'); if (!ok && tilt.state === 'denied') store.set('tilt', 2); };
+  document.querySelectorAll('[data-sw=wheel]').forEach(b => b.onclick = () => { setW(!wantW); store.set('wheel', wantW ? 1 : 2); });
+  document.querySelectorAll('[data-sw=tilt]').forEach(b => b.onclick = async () => { const v = !tilt.on; await setT(v); if (!v) store.set('tilt', 2); });
+  setW(wantW); label('tilt', wantT); startGame = async () => { if (busy) return; const ask = wantT && !tilt.on; if (ask) { snd.init(); await setT(true); } newGame(); tilt.center(); if (ask && !tilt.on) banner('জাইরো পাওয়া যায়নি, আঙুল দিয়ে চালাও'); };
+  $('play').onclick = $('again').onclick = $('restart').onclick = startGame; $('resume').onclick = () => { snd.init(); tilt.center(); go('play'); };
   document.addEventListener('contextmenu', e => e.preventDefault());
 }
 function pause(only) { if (G.mode === 'play') { go('pause'); snd.drive(0, false, 'wood', false); } else if (G.mode === 'pause' && !only) go('play'); }

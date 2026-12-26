@@ -110,18 +110,17 @@ function rock(seed, detail = 5, flat = .75) {
 }
 /** Water-worn stone or crumb of soil: a softly dented ball, r = 1. */
 function pebble(seed, rough, a = 18, b = 11) { const g = new THREE.SphereGeometry(1, a, b), p = g.attributes.position, u = g.attributes.uv, v = new V3(), sx = 1 + .3 * noise(seed, 1, 5), sz = 1 + .3 * noise(3, seed, 1); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const k = 1 + noise(v.x * 1.3 + seed * 7, v.y * 1.3, v.z * 1.3) * .22 + noise(v.x * 4 + seed, v.y * 4, v.z * 4) * rough; p.setXYZ(i, v.x * k * sx, v.y * k * .74, v.z * k * sz); u.setXY(i, (v.x + v.y * .6) * .07 + seed * .13, (v.z - v.y * .6) * .07 + seed * .29); } g.computeVertexNormals(); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(p.count * 3).fill(1), 3)); return g; }
-function lettuce(nx = 38, ny = 8) { // an open head: broad fan-shaped leaves on a pale foot, their round rims gathered into frills
+function lettuce(nx = 22, ny = 13) { // loose-leaf head: upright leaves around a pale heart, rims gathered into frills, lowest ones lying open
   const gs = [];
-  for (const [n, len, out, b] of [[6, 1.0, 1.35, .62], [6, 1.12, .95, .84], [5, 1.1, .55, 1.02], [3, .95, .22, 1.15]]) for (let k = 0; k < n; k++) {
-    const g = new THREE.PlaneGeometry(1, 1, nx, ny), p = g.attributes.position, uv = g.attributes.uv, col = [], ph = rnd() * 9, L = len * rr(.86, 1.14), R = [[0, .05]];
-    for (let j = 1; j <= ny; j++) { const t = j / ny, an = out * (.35 + .75 * t) + 2.2 * Math.max(0, t - .6) ** 1.2; R.push([R[j - 1][0] + Math.cos(an) * L / ny, R[j - 1][1] + Math.sin(an) * L / ny]); }
+  for (const [n, len, a0, curl, wide, b] of [[4, .95, 1.0, .8, 1.05, .74], [5, 1.12, .55, .75, 1.1, .92], [5, 1.18, .30, .5, 1.05, 1.06], [3, 1.08, .12, .3, .9, 1.16]]) for (let k = 0; k < n; k++) {
+    const g = new THREE.PlaneGeometry(1, 1, nx, ny), p = g.attributes.position, col = [], ph = rnd() * 9, L = len * rr(.84, 1.12), W = L * wide * rr(.9, 1.12), lean = a0 * rr(.85, 1.2), R = [[0, .05]], round = .55 - lean * .35;
+    for (let j = 1; j <= ny; j++) { const t = j / ny, an = lean * (.55 + .5 * t) + curl * Math.max(0, t - .5) ** 1.5 * 3.2; R.push([R[j - 1][0] + Math.cos(an) * L / ny, R[j - 1][1] + Math.sin(an) * L / ny]); }
     for (let i = 0; i < p.count; i++) {
-      const s = p.getX(i) * 2, t = p.getY(i) + .5, a = s * 1.12, lobe = 1 + .06 * Math.sin(s * 5 + ph) + .03 * Math.sin(s * 17 + ph * 3), tt = Math.min(ny, t * ny * (.66 + .34 * Math.cos(a)) * lobe * .94), j = Math.min(ny - 1, Math.floor(tt)), Y = lerp(R[j][0], R[j + 1][0], tt - j), Z = lerp(R[j][1], R[j + 1][1], tt - j);
-      const x = Math.sin(a) * L * (.10 * Math.min(1, t * 6) + .60 * t ** 1.35) * lobe, e = smooth((t - .42) / .58), w = Math.sin(s * 15 + ph) * .5 + Math.sin(s * 29 + ph * 2.3) * .5 * e, ruf = w * .105 * e * L, wrap = x * x * (.10 - .22 * out);
-      p.setXYZ(i, x + Math.cos(s * 15 + ph) * .035 * e, Y + ruf * Math.sin(out + .5) * .8, Z - wrap + ruf * .8); uv.setXY(i, .5 + Math.sin(a) * t * .5, t * (.3 + .7 * Math.cos(a)));
-      const c = b * (.30 + .86 * smooth(t * 1.15)) * (1 + w * .38 * e); col.push(c, c, c * .95);
+      const s = p.getX(i) * 2, t = p.getY(i) + .5, [Y, Z] = R[Math.round(t * ny)], A = Math.atan2(s * .5, t - .5), e = smooth((Math.hypot(s * .5, t - .5) - .16) / .32) * smooth((t - .12) / .3);
+      const w = Math.sin(A * 6 + ph) * .55 + Math.sin(A * 11 + ph * 2.3) * .5 + Math.sin(A * 17 + ph * 4.1) * .28, ruf = w * .098 * e * L, puff = noise(s * 3 + ph, t * 5, ph) * .05 * L, th = s * W * .5;
+      p.setXYZ(i, th * (1 - .10 * e) + Math.cos(A * 11 + ph) * .035 * e, Y + ruf * Math.sin(lean + .35), Z - th * th * round + ruf * .95 + puff); const c = b * (.22 + .95 * smooth(t * 1.1 + .12 * e)) * (1 + w * .30 * e); col.push(c, c, c);
     }
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.rotateY(k / n * PI * 2 + out * 2 + rr(-.2, .2)); g.computeVertexNormals(); gs.push(g);
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); { const n = g.attributes.normal, v = new V3(), o = new V3(0, .55, .75); for (let i = 0; i < n.count; i++) { v.fromBufferAttribute(n, i); if (v.dot(o) < 0) v.negate(); v.lerp(o, .42).normalize(); n.setXYZ(i, v.x, v.y, v.z); } } g.rotateY(k / n * PI * 2 + a0 * 5 + rr(-.2, .2)); gs.push(g);
   } return mergeGeometries(gs);
 }
 function hand() { // gardener's fist round the can handle, forearm and rolled sleeve towards +x; the handle runs along x at the origin
@@ -143,7 +142,7 @@ function calyx(sx = 4, sy = 12) {
 export function buildGeometry() {
   const RS = [1, 2.3, 3.7, 5.2]; G.rocks = RS.map(s => rock(s)); G.rocksM = RS.map(s => rock(s, 3)); G.rocksS = RS.map(s => rock(s, 1)); G.lettuce = lettuce(); G.pebble = [1, 2.3, 3.7, 5.2].map(s => pebble(s, .02, 13, 8)); G.clod = [1.4, 2.9, 4.1, 6.3].map(s => pebble(s, .16, 11, 7)); G.crumb = [1.9, 3.3, 5.7].map(s => pebble(s, .3, 7, 4)); G.flower = flower(); [G.hand, G.sleeve] = hand(); G.tomato = tomato(); G.calyx = calyx(); G.calyxS = calyx(1, 3);
   G.tomN = tomato(24, 16); G.tomS = tomato(12, 8); G.drop = new THREE.SphereGeometry(1, 12, 8); 
-  G.vine = card(1, 1.15, .3); G.big = heartPlant(); G.sprout = basil(); G.sprigs = [0, 1, 2].map(sprig); G.blades = [0, 1].map(blades); G.litter = lay(leaflet('tomato', .5, .5, { bend: .5, cup: .5 }), [0, .03, 0], [0, .05, 1], [0, 1, 0]);
+  G.vine = card(1, 1.15, .3); G.strip = [0, 1].map(k => { const g = card(1, 2, .05, 0, 8), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, u.getX(i) * .5 + k * .5); return g; }); G.big = heartPlant(); G.sprout = basil(); G.sprigs = [0, 1, 2].map(sprig); G.blades = [0, 1].map(blades); G.litter = lay(leaflet('tomato', .5, .5, { bend: .5, cup: .5 }), [0, .03, 0], [0, .05, 1], [0, 1, 0]);
   { const H = new THREE.CylinderGeometry(.034, .034, .006, 14).translate(0, .003, 0), R = new THREE.TorusGeometry(.034, .004, 4, 14).rotateX(PI / 2).translate(0, .003, 0); G.screw = mergeGeometries([H, R]); G.slot = mergeGeometries([new THREE.BoxGeometry(.042, .002, .007), new THREE.BoxGeometry(.007, .002, .042)]).translate(0, .0068, 0); } G.dill = plant(1, 1); G.reed = card(.75, 1, .1, 0, 6); G.cup = card(1, 1, .1); G.clover = plant(1.1, .72, 2, .2); { const u = G.clover.attributes.uv; for (let i = 0; i < u.count; i++) u.setY(i, .32 + u.getY(i) * .68); }
   G.pot = scaleUV(lathe([[0, 0], [.62, 0], [.66, .03], [.9, 1.42], [1.02, 1.42], [1.06, 1.46], [1.09, 1.92], [1.05, 1.97], [.96, 1.97], [.93, 1.9], [.9, 1.5]]), 2, 1); G.potSoil = scaleUV(lathe([[.93, 1.78], [.6, 1.9], [0, 1.98]].reverse().map(p => p)), 1, .4); G.potSoil = G.potSoil.toNonIndexed(); G.potSoil.computeVertexNormals();
   G.basket = scaleUV(mergeGeometries([lathe([[0, 0], [.55, 0], [.75, .2], [.95, .95], [.88, .95], [.85, .8]]), new THREE.TorusGeometry(.95, .06, 8, 40).rotateX(PI / 2).translate(0, .95, 0)]), 3, 1.2);

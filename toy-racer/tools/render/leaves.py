@@ -1,5 +1,5 @@
 # albedo+alpha, height maps of single leaves (base at bottom centre)
-import sys,numpy as np
+import sys,os,numpy as np
 from PIL import Image,ImageDraw
 from scipy.ndimage import distance_transform_edt as edt,gaussian_filter as gf
 R=np.random.default_rng(5); N=2048; K=N/1024
@@ -99,3 +99,24 @@ for c,L,w in lob[:5]:
 finish('cuke',poly(pts),main,sec,900,[.20,.39,.08],[.50,.62,.28],[.30,.48,.10],1.1)
 # petal
 pinnate('petal',lambda t:.42*(np.sin(np.pi*t**1.25))**.6+.004,1,.0,9,[1.,.74,.02],[.97,.66,.01],[1.,.80,.06],puff=.12,seed=3,cell=100,ang=.6,mott=.05)
+# smooth, pointed vine leaf with only a few shallow lobes
+pinnate('vine',p(.5,1.05,.27),3.1,.13,8,[.24,.44,.07],[.50,.62,.24],[.36,.52,.10],puff=1.2,seed=31,cell=420,mott=.10)
+pinnate('vine2',p(.6,.95,.31),4.2,.20,8,[.22,.41,.07],[.48,.60,.23],[.34,.50,.10],puff=1.2,seed=33,cell=420,mott=.10)
+# loose-leaf lettuce: narrow pale foot, broad blade, torn and frilled rim, blistered between the veins
+if not ONLY or 'lettuce' in ONLY:
+    r=np.random.default_rng(4);A=np.linspace(-2.15,2.15,3000);F=[(f,r.random()*6.3,a) for f,a in((3.1,.030),(7,.030),(15,.026),(29,.020),(53,.014),(97,.008),(170,.004))]
+    fr=lambda a:sum(q*(abs(np.sin(f*a/2+h+.7*np.sin(a*5+h)))**.7*2.2-1.2) for f,h,q in F)
+    O=G([0,.50]);E=[(O[0]+np.sin(a)*(.40+fr(a))*1.0,O[1]+np.cos(a)*(.43+fr(a))) for a in(A[0],A[-1])];pts=[(-.055,.0)]+bez((-.062,.03),(-.10,.17),E[0])+[(O[0]+np.sin(a)*(.40+fr(a))*1.0,O[1]+np.cos(a)*(.43+fr(a))) for a in A]+bez(E[1],(.10,.17),(.062,.03))+[(.055,.0)]
+    main=[(bez((0,0),(.012,.45),(0,.86),60),13)];M=main[0][0];sec=[];rv=np.random.default_rng(9)
+    def grow(b,ang,L,w,n):
+        q=[tuple(b)];a=ang
+        for i in range(14):a+=rv.normal(0,.05)+.02*np.sign(ang)*(-1 if n%2 else 1);q.append((q[-1][0]+np.sin(a)*L/14,q[-1][1]+np.cos(a)*L/14))
+        sec.append((q,w))
+        if n:
+            for i,s in((3,1),(5,-1),(7,1),(9,-1),(11,1)):grow(q[i],a+s*rv.uniform(.45,.85),L*(.62-.03*i),max(1,w*.55),n-1)
+    for i in range(9):
+        for s in(-1,1):grow(M[int(5+i*5.6+(s>0)*2)],s*(1.05-.075*i+rv.uniform(-.06,.06)),.40-.018*i,4.2-.25*i,1)
+    finish('lettuce',poly(pts),main,sec,520,[.40,.66,.12],[.80,.90,.52],[.52,.78,.17],puff=2.1,mott=.10)
+    im=np.array(Image.open('leaf/lettuce.png')).astype(float);yy=np.mgrid[0:N,0:N][0];t=1-yy/N;k=np.clip(1-t/.42,0,1)[...,None]**1.3;im[...,:3]=im[...,:3]*(1-k*.75)+G([222,236,176])*k*.75;Image.fromarray(im.astype('uint8')).save('leaf/lettuce.png')
+    h=np.array(Image.open('leaf/lettuce_h.png').resize((N//2,)*2,Image.LANCZOS)).astype(float)/65535;h=gf(h,1.2);gy,gx=np.gradient(h*46);q=np.dstack([-gx,gy,np.ones_like(h)]);q/=np.linalg.norm(q,axis=2,keepdims=True);os.makedirs('out',exist_ok=True);Image.fromarray(((q*.5+.5)*255).astype('uint8')).save('out/lettuce_n.png')
+    c=np.array(Image.open('leaf/lettuce.png'));i=edt(c[...,3]<150,return_distances=False,return_indices=True);c[...,:3]=c[...,:3][i[0],i[1]];Image.fromarray(c).save('out/lettuce.png')

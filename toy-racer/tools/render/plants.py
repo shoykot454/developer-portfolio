@@ -95,5 +95,49 @@ if W=='backdrop': # wall of tomato plants, repeats sideways
             if o.type=='MESH' and o.name!='bk':
                 p=o.matrix_world.translation.x if o.name[0]!='t' else (sum(v.co.x for v in o.data.vertices)/len(o.data.vertices) if len(o.data.vertices) else 0)
                 if sx*p>0.7:c=o.copy();c.matrix_world=Matrix.Translation((-sx*w,0,0))@o.matrix_world;S.collection.objects.link(c)
-import lib;lib.GAIN={'tomleaf':1.75,'heart':1.45,'seedling':1.45,'dill':1.8,'clover':1.8,'cup':1.3,'reeds':1.35,'backdrop':1.5}[W]
+if W=='vine': # two tall plants trained up strings, leaves hanging: used from the middle distance outwards
+    import bmesh
+    light(top=.95,sun=4.2,sdir=(-.55,-.55,1),ang=5);cam(2,2,(int(2048*k),)*2);lf=L('vine',8,bend=.7,cup=.35,wave=.03,rough=.42,bump=.010,trans=.45,var=.32)+L('vine2',5,bend=.85,cup=.4,wave=.035,rough=.42,bump=.010,trans=.45,var=.32);st=mat('st',(.20,.30,.07),.5);red=mat('red',(.42,.018,.006),.2,Coat_Weight=.5);gr=mat('gr',(.17,.25,.04),.25);yl=mat('yl',(.60,.36,.005),.5)
+    ds=bpy.data.meshes.new('d');bm=bmesh.new();bmesh.ops.create_uvsphere(bm,u_segments=24,v_segments=16,radius=1);bm.to_mesh(ds);[setattr(q,'use_smooth',True) for q in ds.polygons];dg=ds.copy();ds.materials.append(red);dg.materials.append(gr);fv=[(0,0,0)];ff=[]
+    for j in range(5):
+        a=j*2*math.pi/5;c=len(fv);fv+=[(math.cos(a-.35)*.6,math.sin(a-.35)*.6,.10),(math.cos(a)*1.0,math.sin(a)*1.0,.05),(math.cos(a+.35)*.6,math.sin(a+.35)*.6,.10)];ff.append((0,c,c+1,c+2))
+    fm=mesh('f',fv,ff,None,yl)
+    for cx in(-.5,.5):
+        sx=lambda z:cx+.035*math.sin(z*4+cx*5)
+        tube([(sx(z),0,z) for z in np.linspace(-.05,1.93,40)],.013,.005,st)
+        z=.0;i=0
+        while z<1.97:
+            a=i*2.4+rr(-.4,.4);ln=rr(.10,.27)*(1 if z<1.6 else .65);d=V((math.cos(a),math.sin(a)*.8-.25,rr(.15,.6))).normalized();o=V((sx(z),0,z));e=o+d*ln;e.x=cx+max(-.36,min(.36,e.x-cx));tube(bez(o,o+d*ln*.6+V((0,0,.04)),e,8),.0055,.0035,st,6)
+            for g in range(3 if R.random()<.6 else 1):
+                s=rr(.17,.27)*(1 if g==0 else .74)*(1 if z<1.6 else .7);v=V((d.x*.55+rr(-.25,.25)+(0 if g==0 else (.7 if g==1 else -.7)),-rr(.05,.45),-rr(.55,1.2)));put(pk(lf),e,v,(d.x*.5+rr(-.45,.45),-1,rr(.15,.8)),s,sx=s*rr(.9,1.15))
+            z+=rr(.020,.040);i+=1
+        for q in range(6):
+            z=.14+q*.29+rr(-.05,.05);x=sx(z)+rr(-.24,.24);un=R.random()<.25;tube(bez((sx(z),-.02,z+.05),(x,-.26,z+.10),(x,-.30,z-.12)),.005,.004,st,6)
+            for j in range(int(rr(3,7))):put(dg if un or R.random()<.15 else ds,(x+(.030 if j%2 else -.030)+rr(-.01,.01),-.31+rr(-.02,.02),z+.05-j*.036),(0,1,0),(0,0,1),rr(.021,.036))
+        for q in range(9):z=rr(.1,1.8);put(fm,(sx(z)+rr(-.3,.3),-.34,z),(0,.2,1),(rr(-.4,.4),-1,.3),rr(.026,.042))
+if W=='trees': # misty row of willows and alders for the horizon behind the creek, repeats sideways
+    light(top=1.3,sun=1.6,sdir=(-.3,-.5,1),ang=40);w=8.;cam(w,2.6,(int(4096*k),int(1331*k)));bk=mat('bk',(.07,.06,.045),.9);gs=[mat(f'g{j}',c,.6) for j,c in enumerate(((.055,.095,.035),(.075,.12,.045),(.05,.08,.045)))]
+    def tree(seed,H,wil,m):
+        r=np.random.default_rng(seed);tips=[]
+        def br(p,d,l,t,n):
+            P=[V(p)]
+            for q in range(6):d=(d+V(r.normal(0,.13,3))+V((0,0,.05 if n>1 else (-.16 if wil else 0)))).normalized();P.append(P[-1]+d*l/6)
+            o=tube(P,t,t*.45,bk,7);objs.append(o);tips.extend((x,n) for x in P[2:] if n<3)
+            if n:
+                for q in (2,3,4,5,6):
+                    a=r.random()*6.3;e=(d*.7+V((math.cos(a),math.sin(a),.25))*.75).normalized();br(P[q],e,l*r.uniform(.45,.7),t*.42,n-1)
+        objs=[];br((0,0,-.1),V((0,0,1)),H*.52,.045*H,3)
+        T=np.array([tuple(x) for x,n in tips]);n=16000;c=T[r.integers(0,len(T),n)]+r.normal(0,.045,(n,3))*H*.6;c[:,2]-=(r.random(n)**2*.22*H if wil else 0);a=r.normal(0,1,(n,3));a[:,2]-=(2.2 if wil else .5);a/=np.linalg.norm(a,axis=1)[:,None];b=np.cross(a,r.normal(0,1,(n,3)));b/=np.linalg.norm(b,axis=1)[:,None];L=(r.uniform(.022,.045,n)*(1.25 if wil else 1))[:,None];Wd=L*(.16 if wil else .34)
+        v=np.stack([c,c+a*L*.5+b*Wd,c+a*L,c+a*L*.5-b*Wd],1).reshape(-1,3);f=[(4*q,4*q+1,4*q+2,4*q+3) for q in range(n)];lv=bpy.data.objects.new('lv',mesh('lv',v,f,None,m,False));S.collection.objects.link(lv);return objs+[lv]
+    proto=[tree(q*7+3,h,wl,gs[q%3]) for q,(h,wl) in enumerate(((1.9,1),(1.5,0),(2.1,0),(1.3,1),(1.7,0)))]
+    for i in range(24):
+        x=-w/2+(i+rr(.1,.9))*w/24;y=rr(0,2.4);Q=proto[i%5];sc=rr(.72,1.08);M=Matrix.Rotation(rr(0,6.3),4,'Z')@Matrix.Scale(sc,4)
+        for dx in(-w,0,w):
+            if abs(x+dx)<w/2+1.2:
+                for o in Q:c=o.copy();c.matrix_world=Matrix.Translation((x+dx,y,0))@M;S.collection.objects.link(c)
+    for Q in proto:
+        for o in Q:o.hide_render=True;o.location.x+=0
+    for o in S.collection.objects:
+        if o.type=='MESH' and o not in sum(proto,[]):o.hide_render=False
+import lib;lib.GAIN={'tomleaf':1.75,'heart':1.45,'seedling':1.45,'dill':1.8,'clover':1.8,'cup':1.3,'reeds':1.35,'backdrop':1.5,'vine':2.0,'trees':1.6}[W]
 render(W,spp)

@@ -2,7 +2,7 @@
 
 A 3D toy-car runner built with three.js. No build step: serve this folder over HTTP and open `index.html`.
 
-- Steer: drag left/right, or arrow keys / A D. `P` or `Esc` pauses.
+- Steer: drag left/right, turn the on-screen wheel, tilt the phone, or use arrow keys / A D. Wheel and tilt (`js/steer.js`) have switches on the title and pause cards. Tilt needs HTTPS and the viewer's permission; on claude.ai it also needs the `motion` capability and works in a browser, not in the Claude app. `P` or `Esc` pauses.
 - `js/track.js` holds the course modules (`W1` greenhouse, `W2` creek). Add a function there and list it in `WORLDS` to add a set piece.
 - `js/scenery.js` surroundings, `js/car.js` car, driver, tracks and particles, `js/core.js` materials and post-processing, `js/audio.js` synthesised sound.
 - `js/vehicles.js` the garage: `CARS` lists price, perk and engine sound; the rickshaw, CNG and truck are modelled there (the first car is in `js/car.js`). Stars, owned cars and the chosen car are kept in `localStorage`.

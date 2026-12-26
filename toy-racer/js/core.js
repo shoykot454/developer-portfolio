@@ -14,8 +14,8 @@ export const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 // ------------------------------------------------------------ textures
 export const TEX = {};
 const SURF = ['wood', 'soil', 'pebbles', 'stone', 'moss', 'terracotta', 'paving', 'herb', 'wicker', 'toad', 'skin'];
-const CUT = ['tomleaf', 'leafs', 'reeds', 'cup', 'dill', 'clover'];
-const PLAIN = ['backdrop', 'storm', 'day', 'gobo', 'rust'], DATA = ['water_n', 'wood_r'];
+const CUT = ['tomleaf', 'vine', 'lettuce', 'leafs', 'reeds', 'cup', 'dill', 'clover'];
+const PLAIN = ['trees', 'backdrop', 'storm', 'day', 'gobo', 'rust'], DATA = ['water_n', 'wood_r'];
 // Phones share memory with the graphics chip: keep colour sharp there, halve the bump and gloss maps.
 function shrink(img, max) {
   const k = Math.min(1, max / Math.max(img.width, img.height)); if (k === 1) return img;
@@ -116,11 +116,6 @@ const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); 
 /** Dry bamboo: straw colour, long fibres, a dark ring under every node. */
 const cane = () => canvasTex(256, 2048, (g, w, h) => { g.fillStyle = '#c29a5c'; g.fillRect(0, 0, w, h); for (let i = 0; i < 900; i++) { g.fillStyle = rnd() < .5 ? `rgba(110,72,30,${rnd() * .22})` : `rgba(240,215,150,${rnd() * .22})`; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 4, 40 + rnd() * 300); }
   for (let k = 0; k < 14; k++) { const y = (k + .5) * h / 14, q = g.createLinearGradient(0, y - 26, 0, y + 34); q.addColorStop(0, 'rgba(70,42,16,0)'); q.addColorStop(.42, 'rgba(70,42,16,.85)'); q.addColorStop(.48, 'rgba(236,212,150,.9)'); q.addColorStop(.6, 'rgba(70,42,16,.35)'); q.addColorStop(1, 'rgba(70,42,16,0)'); g.fillStyle = q; g.fillRect(0, y - 26, w, 60); } });
-/** Lettuce leaf: pale thick midrib that branches into a fine net, tender green between. v runs from the foot to the frilly edge. */
-const lettuceSkin = () => canvasTex(1024, 1024, (g, w, h) => { const q = g.createLinearGradient(0, h, 0, 0); q.addColorStop(0, '#d2eaa6'); q.addColorStop(.2, '#8ccc4a'); q.addColorStop(1, '#6cbc34'); g.fillStyle = q; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 700; i++) { const x = rnd() * w, y = rnd() * h, r = 8 + rnd() * 34, k = g.createRadialGradient(x, y, 0, x, y, r), c = rnd() < .5 ? '200,235,90' : '66,130,12'; k.addColorStop(0, `rgba(${c},.20)`); k.addColorStop(1, `rgba(${c},0)`); g.fillStyle = k; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
-  const vein = (x, y, a, l, t, n) => { g.strokeStyle = `rgba(232,246,176,${n > 2 ? .7 : n > 1 ? .42 : .22})`; g.lineCap = 'round'; const k = 9; for (let i = 0; i < k; i++) { const X = x + Math.cos(a) * l / k, Y = y + Math.sin(a) * l / k; g.lineWidth = t * (1 - i / k * .8); g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); g.stroke(); x = X; y = Y; a += (rnd() - .5) * .22; if (n && i && rnd() < .8) vein(x, y, a + (i % 2 ? 1 : -1) * (.55 + rnd() * .4), l * .48, t * .5, n - 1); } };
-  vein(w / 2, h, -Math.PI / 2, h * .85, 26, 3); for (const s of [-1, 1]) { vein(w / 2, h * .96, -Math.PI / 2 + s * .5, h * .8, 9, 3); vein(w / 2, h * .8, -Math.PI / 2 + s * .95, h * .6, 6, 3); } });
 /** Tomato skin: fine pale specks, streaks running down from the stalk, and a bump map of tiny pores. */
 function tomatoSkin() {
   const W = 1024, H = 512, mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; }, a = mk(), b = mk(), g = a.getContext('2d'), h = b.getContext('2d'); g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, W, H); h.fillStyle = '#808080'; h.fillRect(0, 0, W, H);
@@ -160,12 +155,13 @@ export function buildMaterials() {
   MAT.dark = patch(new THREE.MeshStandardMaterial({ color: 0x101010, roughness: .6 }));
   MAT.plastic = patch(new THREE.MeshStandardMaterial({ color: 0x23262a, roughness: .5 }));
   MAT.bamboo = patch(new THREE.MeshStandardMaterial({ map: cane(), color: 0xc4c4ae, roughness: .6 }));
-  MAT.hand = patch(new THREE.MeshStandardMaterial({ color: 0xc98a66, roughness: .6 })); MAT.sleeve = patch(new THREE.MeshStandardMaterial({ color: 0xa08a62, roughness: .95, normalMap: TEX.wicker_n, normalScale: N(.35) })); MAT.petal = patch(new THREE.MeshStandardMaterial({ color: 0xffc400, roughness: .6, side: THREE.DoubleSide, emissive: 0x5a3a00 })); MAT.lettuce = patch(new THREE.MeshStandardMaterial({ map: lettuceSkin(), color: new THREE.Color(1.0, 1.2, .85), emissive: 0x1a3606, envMapIntensity: .45, vertexColors: true, side: THREE.DoubleSide, roughness: .55, envMapIntensity: .55, normalMap: TEX.skin_n, normalScale: N(.5) }), { trans: .04 });
+  MAT.hand = patch(new THREE.MeshStandardMaterial({ color: 0xc98a66, roughness: .6 })); MAT.sleeve = patch(new THREE.MeshStandardMaterial({ color: 0xa08a62, roughness: .95, normalMap: TEX.wicker_n, normalScale: N(.35) })); MAT.petal = patch(new THREE.MeshStandardMaterial({ color: 0xffc400, roughness: .6, side: THREE.DoubleSide, emissive: 0x5a3a00 }));
   MAT.water = patch(new THREE.MeshStandardMaterial({ color: 0x2a3438, normalMap: TEX.water_n, normalScale: N(.4), roughness: .12, metalness: 0, transparent: true, opacity: .5, envMapIntensity: 2.4 }), { flow: .16 });
   MAT.puddle = patch(new THREE.MeshStandardMaterial({ color: 0x4a3a2c, normalMap: TEX.water_n, normalScale: N(.2), roughness: .04, transparent: true, opacity: .45, envMapIntensity: 1.1, depthWrite: false }), { flow: .05 });
   MAT.drops = new THREE.MeshBasicMaterial({ color: 0xdcebf2, transparent: true, opacity: .55 });
   MAT.gold = new THREE.MeshStandardMaterial({ color: 0xffb52a, metalness: .55, roughness: .25, emissive: 0xa86200, envMapIntensity: 1.5 });
   const leaf = (key, trans, sway, o = {}) => patch(new THREE.MeshStandardMaterial({ map: TEX[key], normalMap: TEX[key + '_n'], normalScale: N(.75), alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide, roughness: .62, ...o }), { trans, sway, fadeNear: 1.6, cover: TEX[key].image.width });
+  MAT.lettuce = leaf('lettuce', .20, .02, { vertexColors: true, color: new THREE.Color(1.22, 1.27, 1.12), roughness: .5, normalScale: N(.35), envMapIntensity: .8, emissive: 0xffffff, emissiveMap: TEX.lettuce, emissiveIntensity: .03 }); MAT.vine = leaf('vine', .26, .05, { roughness: .55 });
   MAT.tomleaf = leaf('tomleaf', .30, .06, { color: 0xe2ecb8 }); MAT.heart = MAT.seedling = leaf('leafs', .27, .05, { roughness: .5, normalScale: N(1) }); MAT.sepal = leaf('leafs', .08, 0, { roughness: .6, color: 0xc4d4b0 }); MAT.dill = leaf('dill', .24, .06);
   MAT.reeds = leaf('reeds', .08, .09, { color: 0xc9c4b4, roughness: .72, normalScale: N(.45) }); MAT.cup = leaf('cup', .12, .07, { roughness: .4, color: 0xffd9a0 }); MAT.clover = leaf('clover', .12, .04, { roughness: .6 });
 }

@@ -66,7 +66,7 @@ class Mod {
     if (top) this.g.add(inst(top === 'heart' ? G.big : top === 'dill' ? G.dill : G.sprout, MAT[top], Array.from({ length: top === 'heart' ? 9 : 4 }, (_, i) => mtx(x + rr(-.4, .4) * s, y + 1.8 * s, -d + rr(-.4, .4) * s, rr(1.3, 2.1) * s, rnd() * 6, top === 'heart' ? rr(-.9, .1) : rr(-.2, .2))), { cast: true }));
     if (solid) this.ob({ x, d, r: .95 * s, y0: y, y1: y + 2 * s });
   }
-  lettuces(list, soft = true) { const y = this.y - .16; this.g.add(inst(G.lettuce, MAT.lettuce, list.map(([x, d, s]) => mtx(x, y, -d, s, rnd() * 6)), { cast: true, colors: list.map(() => tint(.85, 1.12)) })); for (const [x, d, s] of list) this.ob({ x, d, r: .78 * s, y0: y, y1: y + .8 * s, soft }); }
+  lettuces(list, soft = true) { const y = this.y - .16; this.g.add(inst(G.lettuce, MAT.lettuce, list.map(([x, d, s]) => mtx(x, y, -d, s, rnd() * 6)), { cast: true, receive: false, colors: list.map(() => tint(.9, 1.12)) })); for (const [x, d, s] of list) this.ob({ x, d, r: .78 * s, y0: y, y1: y + .8 * s, soft }); }
   row(type, geo, list, sz) { this.g.add(inst(geo, MAT[type], list.map(([x, d, y]) => mtx(x, y ?? this.y - .15, -d, rr(...sz), rnd() * 6, rr(-.15, .15), rr(-.12, .12))), { cast: true, colors: list.map(() => tint(.75, 1.15)) })); }
   /** Leafy tunnel or curtain: heart leaves arranged round an arch. */
   arch(d0, d1, x, y, R, n = 150) {
