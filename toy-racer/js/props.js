@@ -1,0 +1,128 @@
+// Geometry library: planks, rocks, tomatoes, pots, plants ...
+import { THREE, MAT, rnd, rr, pick, lerp, smooth, clamp } from './core.js';
+import { mergeGeometries, mergeVertices } from '../lib/BufferGeometryUtils.js';
+export { mergeGeometries };
+const PI = Math.PI, V3 = THREE.Vector3;
+export const f = v => typeof v === 'function' ? v : () => v;
+
+const vn = (x, y, z) => { // smooth value noise, -1..1
+  const h = (a, b, c) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); };
+  const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), u = smooth(x - X), v = smooth(y - Y), w = smooth(z - Z), L = lerp;
+  return L(L(L(h(X, Y, Z), h(X + 1, Y, Z), u), L(h(X, Y + 1, Z), h(X + 1, Y + 1, Z), u), v), L(L(h(X, Y, Z + 1), h(X + 1, Y, Z + 1), u), L(h(X, Y + 1, Z + 1), h(X + 1, Y + 1, Z + 1), u), v), w) * 2 - 1;
+};
+export const noise = (x, y = 0, z = 0) => vn(x, y, z) * .65 + vn(x * 2.1 + 9, y * 2.1, z * 2.1) * .35;
+
+/** A bevelled board that follows left(d), right(d), y(d,x) for d in [d0,d1]. */
+export function plank({ l, r, y, d0, d1, th = .22, step = 60, tint = 1, bevel = .035, seed = rnd(), uvS = 4 }) {
+  l = f(l); r = f(r); y = f(y); const n = Math.max(1, Math.ceil((d1 - d0) / step)), pos = [], uv = [], col = [], idx = [];
+  const prof = [[0, -th, .45], [0, -bevel, .8], [0, -bevel, .9], [bevel, 0, .92], [bevel, 0, 1], [1 - 0, 0, 1], [1, 0, .92], [2, -bevel, .9], [2, -bevel, .8], [2, -th, .45], [2, -th, .35], [0, -th, .35]];
+  const U = seed * 7.3, V = seed * 5.1, P = prof.length;
+  for (let i = 0; i <= n; i++) {
+    const d = lerp(d0, d1, i / n), a = l(d), b = r(d); let acc = 0, px = a, py = -th;
+    prof.forEach(([k, dy, c], j) => {
+      const x = j === 3 || j === 4 ? a + bevel : j === 5 || j === 6 ? b - bevel : k === 0 ? a : b, yy = y(d, x) + dy; acc += Math.hypot(x - px, dy - py); px = x; py = dy;
+      pos.push(x, yy, -d); uv.push(U + (j >= 3 && j <= 6 ? x - a : acc) / uvS, V + d / uvS); const cc = c * tint; col.push(cc, cc, cc);
+      if (i < n && j < P - 1 && j % 2 === 0) { const p = i * P + j, q = p + P; idx.push(p, p + 1, q, q, p + 1, q + 1); }
+    });
+  }
+  for (const i of [0, n]) { // end caps show end grain
+    const d = i ? d1 : d0, a = l(d), b = r(d), o = pos.length / 3; for (const [x, dy] of [[a, -th], [b, -th], [b, -.01], [a, -.01]]) { pos.push(x, y(d, x) + dy, -d); uv.push(U + dy / uvS, V + x / uvS); const c = (dy < -.05 ? .5 : .85) * tint; col.push(c, c, c); }
+    i ? idx.push(o, o + 2, o + 1, o, o + 3, o + 2) : idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+/** Straight timber between two points. */
+export function beam(a, b, w, h, tint = 1) {
+  a = new V3(...a); b = new V3(...b); const L = a.distanceTo(b), g = plank({ l: -w / 2, r: w / 2, y: h / 2, d0: 0, d1: L, th: h, tint, bevel: .025 }), o = new THREE.Object3D(); o.position.copy(a);
+  const dir = b.clone().sub(a).normalize(); o.up.set(0, Math.abs(dir.y) > .9 ? 0 : 1, Math.abs(dir.y) > .9 ? 1 : 0); o.lookAt(a.clone().sub(dir)); o.updateMatrix(); return g.applyMatrix4(o.matrix);
+}
+/** Lumpy soil surface. */
+export function soil(l, r, y, d0, d1, amp = .11) {
+  l = f(l); r = f(r); y = f(y); const nx = 26, nz = Math.ceil((d1 - d0) / .42), pos = [], uv = [], idx = [];
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const d = lerp(d0, d1, j / nz), x = lerp(l(d), r(d), i / nx), e = Math.min(i, nx - i) / 3; pos.push(x, y(d, x) + noise(x * 1.25, 3, d * 1.25) * amp - .02 + (e < 1 ? -.06 * (1 - e) : 0), -d); uv.push(x / 4.6, d / 4.6); if (i < nx && j < nz) { const p = j * (nx + 1) + i, q = p + nx + 1; idx.push(p, p + 1, q, q, p + 1, q + 1); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+/** Open pipe or gutter. a0..a1 is the arc covered, measured from straight down. */
+export function pipe({ cx, y, r, d0, d1, a0 = -PI, a1 = PI, th = .16, step = 1.5, uvS = 4 }) {
+  cx = f(cx); y = f(y); r = f(r); const nz = Math.max(1, Math.ceil((d1 - d0) / step)), na = 40, gs = [];
+  const sheet = (off, flip) => { const pos = [], uv = [], idx = []; for (let j = 0; j <= nz; j++) for (let i = 0; i <= na; i++) { const d = lerp(d0, d1, j / nz), a = lerp(a0, a1, i / na), R = r(d) + off; pos.push(cx(d) + Math.sin(a) * R, y(d) + r(d) - Math.cos(a) * R, -d); uv.push(a * R / uvS, d / uvS); if (i < na && j < nz) { const p = j * (na + 1) + i, q = p + na + 1; flip ? idx.push(p, q, p + 1, q, q + 1, p + 1) : idx.push(p, p + 1, q, q, p + 1, q + 1); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); gs.push(g); };
+  sheet(0, false); sheet(th, true);
+  const strip = (P) => { const pos = [], uv = [], idx = []; P.forEach(([a, b], i) => { pos.push(...a, ...b); uv.push(i * .1, 0, i * .1, .05); if (i < P.length - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3); }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); gs.push(g); };
+  const at = (d, a, o) => [cx(d) + Math.sin(a) * (r(d) + o), y(d) + r(d) - Math.cos(a) * (r(d) + o), -d];
+  for (const d of [d0, d1]) strip(Array.from({ length: na + 1 }, (_, i) => { const a = lerp(a0, a1, i / na); return [at(d, a, 0), at(d, a, th)]; }));
+  if (a1 - a0 < 6.2) for (const a of [a0, a1]) strip(Array.from({ length: nz + 1 }, (_, j) => { const d = lerp(d0, d1, j / nz); return [at(d, a, 0), at(d, a, th)]; }));
+  return mergeGeometries(gs);
+}
+/** Rounded, chipped stone block. */
+export function slab(x0, x1, y0, y1, d0, d1, rough = .09) {
+  const w = x1 - x0, h = y1 - y0, l = d1 - d0, g = new THREE.BoxGeometry(w, h, l, clamp(Math.ceil(w * 2.2), 3, 30), clamp(Math.ceil(h * 3), 2, 12), clamp(Math.ceil(l * 2.2), 3, 44)), p = g.attributes.position, u = g.attributes.uv, n = g.attributes.normal, col = [];
+  const cX = (x0 + x1) / 2, cY = (y0 + y1) / 2, cZ = -(d0 + d1) / 2, R = Math.min(.22, w * .2, h * .3, l * .2);
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const nx = n.getX(i), ny = n.getY(i), W = [x + cX, y + cY, z + cZ];
+    u.setXY(i, Math.abs(nx) > .5 ? W[2] / 4.5 : W[0] / 4.5, Math.abs(ny) > .5 ? W[2] / 4.5 : W[1] / 4.5);
+    const q = new V3(clamp(x, -w / 2 + R, w / 2 - R), clamp(y, -h / 2 + R, h / 2 - R), clamp(z, -l / 2 + R, l / 2 - R)), o = new V3(x, y, z).sub(q); if (o.lengthSq() > 1e-6) o.setLength(R); q.add(o);
+    const k = noise(W[0] * 1.3, W[1] * 1.3, W[2] * 1.3) * rough; const top = q.y > h / 2 - .02 ? .25 : 1; q.x += k; q.z += noise(W[2] * 1.3, W[0] * 1.3, 4) * rough; q.y += k * top - (top < 1 ? .01 : 0);
+    p.setXYZ(i, q.x + cX, q.y + cY, q.z + cZ); const c = clamp(.6 + .4 * (q.y + h / 2) / h, .45, 1); col.push(c, c, c);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
+}
+export const G = {};
+const lathe = (pts, n = 48) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n);
+const scaleUV = (g, a, b) => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * a, u.getY(i) * b); return g; };
+function card(w, h, bend = .25, x = 0, seg = 4) { // foliage card: base at origin, bent back, normals tilted up for soft light
+  const g = new THREE.PlaneGeometry(w, h, 2, seg).translate(x, h / 2, 0), p = g.attributes.position, n = g.attributes.normal;
+  for (let i = 0; i < p.count; i++) { const t = p.getY(i) / h, s = p.getX(i) / w; p.setZ(i, -bend * h * t * t + Math.abs(s) * bend * h * -.35); n.setXYZ(i, s * .8, .75, .55); } return g;
+}
+const plant = (w, h, k = 2, b = .12) => { const gs = []; for (let i = 0; i < k; i++) gs.push(card(w, h, b).rotateY(i * PI / k + .3)); return mergeGeometries(gs); };
+function rock(seed, detail = 5, flat = .75) {
+  let g = new THREE.IcosahedronGeometry(1, detail); g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g, 1e-4); const p = g.attributes.position, uv = [], col = [], v = new V3();
+  const cuts = Array.from({ length: 9 }, (_, i) => { const a = i * 2.4 + seed, y = Math.sin(seed * 7 + i * 1.9); return [new V3(Math.cos(a) * Math.sqrt(1 - y * y), y, Math.sin(a) * Math.sqrt(1 - y * y)), .72 + .2 * Math.abs(Math.sin(seed * 3 + i))]; });
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); for (const [n, d] of cuts) { const e = v.dot(n) - d; if (e > 0) v.addScaledVector(n, -e * .85); } const k = 1 + noise(v.x * 1.7 + seed * 9, v.y * 1.7, v.z * 1.7) * .16 + noise(v.x * 6 + seed, v.y * 6, v.z * 6) * .035; v.multiplyScalar(k); v.y *= flat; p.setXYZ(i, v.x, v.y, v.z); uv.push((v.x + v.y * .5) * .5 + seed, (v.z - v.y * .5) * .5 + seed); const c = clamp(.78 + v.y * .5, .42, 1); col.push(c, c, c); }
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
+}
+function lettuce() {
+  const gs = [];
+  for (const [n, len, out, b] of [[9, 1.0, 1.02, .62], [8, .95, .72, .8], [7, .85, .42, .98], [5, .68, .16, 1.12]]) for (let k = 0; k < n; k++) {
+    const g = new THREE.PlaneGeometry(1, 1, 14, 9), p = g.attributes.position, col = [], ph = rnd() * 9, L = len * rr(.9, 1.1);
+    for (let i = 0; i < p.count; i++) {
+      const s = p.getX(i) * 2, t = p.getY(i) + .5, w = (.12 + .55 * Math.sin(Math.min(1, t * 1.02) * PI * .62)) * L, ed = Math.abs(s) ** 2 * .7 + t ** 3, ruf = (Math.sin(s * 7 + ph) * .5 + Math.sin(s * 13 + t * 7 + ph) * .5) * .1 * ed;
+      const an = lerp(.15, out * 1.25, t), rad = .05 + Math.sin(an) * L * t + ruf, y = Math.cos(an) * L * t * .95 + ruf * .9 + (1 - Math.abs(s) ** 4) * .02; p.setXYZ(i, s * w, y, rad - s * s * .14 * L);
+      const c = [lerp(.72, .17, smooth(t * 1.25)), lerp(.85, .56, smooth(t * 1.2)), lerp(.42, .035, smooth(t * 1.5))].map(v => v * b * (1 + ruf * 3.2) * (1 - .35 * (1 - t))); if (Math.abs(s) < .1 && t < .75) c.forEach((v, q) => c[q] = v * .6 + .3 * b * (1 - t)); col.push(...c);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.rotateY(k / n * PI * 2 + out * 2 + rr(-.15, .15)); g.computeVertexNormals(); gs.push(g);
+  } return mergeGeometries(gs);
+}
+function tomato() {
+  const g = new THREE.SphereGeometry(1, 40, 28), p = g.attributes.position, col = [];
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), e = Math.sqrt(x * x + z * z), lob = 1 + .028 * Math.cos(a * 6) * e + .02 * Math.cos(a * 4 + 1); const dip = y > 0 ? .19 * Math.exp(-((e / .34) ** 2)) : .06 * Math.exp(-((e / .25) ** 2)); p.setXYZ(i, x * lob * 1.05, y * .88 - Math.sign(y) * dip, z * lob * 1.05); const t = Math.exp(-((e / .42) ** 2)) * (y > 0 ? 1 : 0); col.push(1, 1 + t * 5, 1 + t * 1.2); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
+}
+function calyx(sx = 2, sy = 6) {
+  const gs = []; for (let k = 0; k < 6; k++) { const g = new THREE.PlaneGeometry(.2, .62, sx, sy), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = (p.getY(i) + .31) / .62, x = p.getX(i) * (Math.sin(Math.min(1, t + .12) * PI) ** .8 + .04) * 1.2; p.setXYZ(i, x, .72 + .11 * Math.sin(t * PI * 1.1) + (t > .75 ? (t - .75) * .55 : 0) - Math.abs(x) * .5, t * .62); } g.rotateY(k * PI / 3 + rr(-.1, .1)); gs.push(g); }
+  gs.push(new THREE.CylinderGeometry(.045, .06, .3, 8).translate(0, .86, 0)); const m = mergeGeometries(gs); m.computeVertexNormals(); return m;
+}
+export function buildGeometry() {
+  const RS = [1, 2.3, 3.7, 5.2]; G.rocks = RS.map(s => rock(s)); G.rocksM = RS.map(s => rock(s, 3)); G.rocksS = RS.map(s => rock(s, 1)); G.lettuce = lettuce(); G.tomato = tomato(); G.calyx = calyx(); G.calyxS = calyx(1, 3);
+  G.tomS = new THREE.SphereGeometry(1, 12, 8); { const n = G.tomS.attributes.position.count; G.tomS.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3)); }
+  G.vine = card(1, 1.15, .3); G.big = card(1, 1, .28); G.sprout = plant(.95, 1); G.dill = plant(1, 1); G.reed = card(.75, 1, .1, 0, 6); G.cup = card(1, 1, .1); G.clover = plant(1.1, .85, 2, .2);
+  G.pot = scaleUV(lathe([[0, 0], [.62, 0], [.66, .03], [.9, 1.42], [1.02, 1.42], [1.06, 1.46], [1.09, 1.92], [1.05, 1.97], [.96, 1.97], [.93, 1.9], [.9, 1.5]]), 2, 1); G.potSoil = scaleUV(lathe([[.93, 1.78], [.6, 1.9], [0, 1.98]].reverse().map(p => p)), 1, .4); G.potSoil = G.potSoil.toNonIndexed(); G.potSoil.computeVertexNormals();
+  G.basket = scaleUV(mergeGeometries([lathe([[0, 0], [.55, 0], [.75, .2], [.95, .95], [.88, .95], [.85, .8]]), new THREE.TorusGeometry(.95, .06, 8, 40).rotateX(PI / 2).translate(0, .95, 0)]), 3, 1.2);
+  G.cuke = new THREE.CapsuleGeometry(.2, 1.25, 8, 20); { const p = G.cuke.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) * (1 - .12 * y) + y * y * .12); p.setZ(i, p.getZ(i) * (1 - .12 * y)); } G.cuke.computeVertexNormals(); }
+  G.pepper = lathe([[0, -1], [.06, -.93], [.17, -.5], [.25, 0], [.28, .32], [.2, .45], [0, .4]].map(p => p), 20);
+  G.pole = new THREE.CylinderGeometry(.075, .09, 1, 8).translate(0, .5, 0); G.string = new THREE.CylinderGeometry(.012, .012, 1, 5).translate(0, .5, 0);
+  { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = i * PI / 5, r = i % 2 ? .13 : .27; s[i ? 'lineTo' : 'moveTo'](Math.sin(a) * r, Math.cos(a) * r); } G.star = new THREE.ExtrudeGeometry(s, { depth: .05, bevelEnabled: true, bevelSize: .035, bevelThickness: .035, bevelSegments: 3 }).center(); }
+  { const T = (p, r) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p.map(q => new V3(...q))), 36, r, 9); // watering can, spout towards -x
+    G.can = mergeGeometries([lathe([[0, 0], [.95, 0], [1, .04], [1, .5], [1.035, .52], [1.035, .58], [1, .6], [1, 1.5], [1.035, 1.52], [1.035, 1.58], [.95, 1.68], [.5, 1.8], [.5, 1.9]]), T([[-.9, .3, 0], [-1.6, .8, 0], [-2.35, 1.75, 0]], .13), new THREE.CylinderGeometry(.42, .13, .42, 24).rotateZ(PI / 2 - .85).translate(-2.45, 1.88, 0), T([[.95, .4, 0], [1.6, .8, 0], [1.55, 1.8, 0], [.5, 2.6, 0], [-.4, 2.3, 0], [-.55, 1.75, 0]], .07)].map(g => g.index ? g.toNonIndexed() : g)); }
+  { // toad
+    const b = new THREE.SphereGeometry(1, 34, 24), p = b.attributes.position; for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const t = -z; x *= 1.02 - .3 * smooth(t); y = y * .72 + smooth((t + .2)) * .3 * (y > 0 ? 1 : .6); const k = 1 + noise(x * 5, y * 5, z * 5) * .06; p.setXYZ(i, x * k, y * k + .62, z * 1.22 * k); } b.computeVertexNormals(); scaleUV(b, 2.4, 1.2);
+    const S = (r, x, y, z, a = 1, c = 1, d = 1) => new THREE.SphereGeometry(r, 18, 12).scale(a, c, d).translate(x, y, z), L = [b];
+    for (const s of [-1, 1]) L.push(S(.24, s * .46, 1.24, -.72), S(.5, s * .92, .42, .55, .75, .8, 1.35), S(.2, s * 1.12, .1, .0, 1.1, .5, 2.2), S(.19, s * .78, .42, -.72, .85, 2.0, .85), S(.2, s * .86, .08, -.95, 1.3, .4, 1.5)); G.toad = mergeGeometries(L); G.toadEye = mergeGeometries([-1, 1].map(s => S(.17, s * .56, 1.28, -.8))); }
+}
+const M4 = new THREE.Matrix4(), O = new THREE.Object3D();
+export const mtx = (x, y, z, s = 1, ry = 0, rx = 0, rz = 0, sy) => { O.position.set(x, y, z); O.rotation.set(rx, ry, rz, 'YXZ'); O.scale.set(s, sy ?? s, s); O.updateMatrix(); return O.matrix.clone(); };
+export function inst(geo, mat, list, { cast = false, receive = true, colors } = {}) {
+  const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((x, i) => m.setMatrixAt(i, x)); if (colors) list.forEach((_, i) => m.setColorAt(i, colors[i])); m.castShadow = cast; m.receiveShadow = receive; m.computeBoundingSphere(); m.userData.inst = true; return m;
+}
+export const tint = (a, b) => { const v = rr(a, b); return new THREE.Color(v * rr(.88, 1.15), v, v * rr(.6, .9)); };
+export function bigTomato(r) { const g = new THREE.Group(), a = new THREE.Mesh(G.tomato, MAT.tomato), c = new THREE.Mesh(G.calyx, MAT.calyx); a.castShadow = c.castShadow = a.receiveShadow = true; g.add(a, c); g.scale.setScalar(r); return g; }

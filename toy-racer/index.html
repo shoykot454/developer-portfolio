@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<title>খেলনা রেস</title>
+<meta name="claude:search" content="A 3D toy car racing game in Bangla. Steer a tiny blue toy car by dragging left and right along wooden boards, soil beds and a clay pot tunnel in a sunny greenhouse, then through a rainy stone creek with toads and tilted bridges. Collect stars, avoid rolling tomatoes, three cars per run. Endless runner, tiny car driving game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#23420f">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+Da+2:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--blue:#1546d8;--yellow:#ffc800;--red:#d3101c;--cream:#fffaf0;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#23420f;overscroll-behavior:none}
+body{font:500 17px/1.4 "Baloo Da 2","Noto Sans Bengali",system-ui,sans-serif;color:var(--cream);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.s{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s;pointer-events:none;padding:calc(20px + var(--t)) 20px calc(28px + var(--b))}
+.s.on{opacity:1;visibility:visible}.s.on button{pointer-events:auto}
+h1{font-size:clamp(58px,17vw,104px);font-weight:800;line-height:1;color:#fff;text-shadow:0 3px 0 var(--blue),0 6px 0 #0b2a86,0 12px 26px #0009}
+h2{font-size:42px;font-weight:800;line-height:1.1}
+button{font:800 24px/1 "Baloo Da 2","Noto Sans Bengali",system-ui,sans-serif;border:0;cursor:pointer;color:#2a1c00;background:var(--yellow);border-radius:18px;padding:20px 40px 16px;min-height:60px;box-shadow:0 6px 0 #b98300,0 14px 26px #0006;transition:transform .08s,box-shadow .08s}
+button:active{transform:translateY(5px);box-shadow:0 1px 0 #b98300,0 4px 10px #0006}
+button:focus-visible{outline:4px solid #fff;outline-offset:3px}
+button.q{background:var(--cream);box-shadow:0 6px 0 #b9ad98,0 14px 26px #0006;font-size:20px}
+#title{justify-content:space-between;background:linear-gradient(#0a1c0499,#0000 38%,#0000 58%,#0a1c04b8)}
+#title>div{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+#title>div:first-child{margin-top:4vh}
+p{text-shadow:0 1px 6px #000c;font-size:18px}
+.card{margin:auto;background:#17330af2;border-radius:28px;padding:30px 28px 32px;width:min(360px,100%);display:flex;flex-direction:column;gap:18px;align-items:center;text-align:center;box-shadow:0 24px 60px #0008}
+.card button{width:100%}.big{font-size:68px;font-weight:800;line-height:1;color:var(--yellow)}.big small{font-size:22px;color:var(--cream)}
+#load{background:#23420f;justify-content:center;gap:22px;z-index:9}#load i{width:220px;height:10px;border-radius:9px;background:#0005;overflow:hidden}#load b{display:block;height:100%;background:var(--yellow);transform:scaleX(0);transform-origin:left}
+#hud{padding:calc(12px + var(--t)) 14px 0;align-items:stretch}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.top>div{display:flex;flex-direction:column;gap:6px}
+.num{font-size:34px;font-weight:800;line-height:1;text-shadow:0 2px 0 #0006,0 0 14px #0007;font-variant-numeric:tabular-nums}.num small{font-size:17px}
+.star{display:flex;align-items:center;gap:6px;font-size:24px;font-weight:800;line-height:1;text-shadow:0 2px 0 #0006}.star svg{width:26px;height:26px;fill:var(--yellow);filter:drop-shadow(0 2px 1px #0006)}
+#hud button{width:48px;height:48px;min-height:0;padding:12px;border-radius:14px;background:#0f2606b0;box-shadow:none;color:#fff}#hud button svg{width:24px;height:24px;display:block;fill:currentColor}#mute.off{opacity:.5}
+.r{align-items:flex-end}.r .b{display:flex;gap:8px}
+#lives{display:flex;gap:5px}#lives i{width:28px;height:17px;border-radius:9px 9px 5px 5px;background:linear-gradient(90deg,var(--blue) 32%,#fff 32% 43%,var(--blue) 43% 57%,#fff 57% 68%,var(--blue) 68%);box-shadow:0 2px 3px #0008}#lives i.off{filter:grayscale(1);opacity:.35}
+.pb{height:7px;border-radius:9px;background:#0f260699;overflow:hidden;margin-top:12px}#bar{height:100%;background:var(--yellow);transform:scaleX(0);transform-origin:left}
+#banner{position:fixed;left:0;right:0;top:24%;text-align:center;font-size:clamp(30px,8.5vw,52px);font-weight:800;text-shadow:0 3px 0 #0b2a86,0 8px 24px #000a;opacity:0;pointer-events:none;padding:0 16px;line-height:1.15}
+#banner.go{animation:bn 2.4s}@keyframes bn{0%{opacity:0;transform:scale(.6)}12%{opacity:1;transform:scale(1.06)}18%,75%{opacity:1;transform:none}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){#banner.go{animation:none}}
+@media(max-height:480px){h1{font-size:52px}.card{padding:16px 24px;gap:10px}.big{font-size:44px}#title>div:first-child{margin-top:0}}
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="খেলনা গাড়ির গেম"></canvas>
+<section id="hud" class="s">
+  <div class="top">
+    <div><span class="num"><span id="dist">০</span> <small>মিটার</small></span><span class="star"><svg viewBox="0 0 24 24"><path d="M12 1.6l3.2 6.8 7.3.9-5.4 5.1 1.4 7.4L12 18.2l-6.5 3.6 1.4-7.4L1.500 9.300l7.300-.9z"/></svg><span id="stars">০</span></span></div>
+    <div class="r"><div class="b"><button id="mute" aria-label="শব্দ বন্ধ" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l6 5V4L7 9zm12.500-1.500v9a5 5 0 0 0 0-9z"/></svg></button><button id="pauseB" aria-label="থামাও"><svg viewBox="0 0 24 24"><path d="M5 3h5v18H5zm9 0h5v18h-5z"/></svg></button></div><div id="lives" aria-label="বাকি গাড়ি"></div></div>
+  </div>
+  <div class="pb"><div id="bar"></div></div>
+</section>
+<div id="banner" role="status"></div>
+<section id="title" class="s">
+  <div><h1>খেলনা রেস</h1><p id="best"></p></div>
+  <div><button id="play">খেলা শুরু</button><p>আঙুল ডানে-বামে টানো, গাড়ি ঘুরবে।<br>কম্পিউটারে ← → চাপো।</p></div>
+</section>
+<section id="pause" class="s"><div class="card"><h2>একটু বিরতি</h2><button id="resume">চালিয়ে যাও</button><button id="restart" class="q">নতুন করে শুরু</button></div></section>
+<section id="over" class="s"><div class="card"><h2>খেলা শেষ</h2><div class="big"><span id="oDist">০</span> <small>মিটার</small></div><span class="star"><svg viewBox="0 0 24 24"><path d="M12 1.600l3.200 6.800 7.300.9-5.400 5.100 1.400 7.400L12 18.200l-6.500 3.600 1.400-7.400L1.500 9.300l7.300-.9z"/></svg><span id="oStars">০</span></span><p id="oBest"></p><button id="again">আবার খেলো</button></div></section>
+<section id="load" class="s on"><h2>খেলনা রেস</h2><i><b id="lb"></b></i><p id="lt">বাগান সাজানো হচ্ছে…</p></section>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
