@@ -7,12 +7,12 @@ export const speedAt = (d, round) => Math.min(22, 13.2 + d * .0062 + round * 1.3
 
 export class Track {
   constructor(scene) { this.scene = scene; this.clear(); }
-  clear() { this.mods?.forEach(m => this.drop(m)); this.mods = []; this.S = []; this.O = []; this.coins = []; this.line = []; this.zones = []; this.end = Infinity; }
+  clear() { this.mods?.forEach(m => this.drop(m)); this.mods = []; this.S = []; this.O = []; this.coins = []; this.line = []; this.zones = []; this.chase = null; this.end = Infinity; }
   drop(m) { this.scene.remove(m.g); m.g.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.geometry && !Object.values(G).flat().includes(o.geometry)) o.geometry.dispose(); }); }
   start(world, round, list) { this.clear(); this.world = world; this.round = round; this.list = list; this.k = 0; this.cur = { d: -8, x: 0, y: 0 }; this.extend(0); }
   extend(d) {
     while (this.k < this.list.length && this.cur.d < d + 125) { const b = new Mod(this, this.world); this.scene.add(b.g); this.list[this.k++](b); b.finish(); this.mods.push(b); }
-    while (this.mods.length && this.mods[0].d1 < d - 14) { const m = this.mods.shift(); this.drop(m); }
+    while (this.mods.length && this.mods[0].d1 < d - 60) { const m = this.mods.shift(); this.drop(m); }
     if (this.S.length && this.S[0].d1 < d - 30) this.S = this.S.filter(s => s.d1 > d - 25); if (this.O.length && this.O[0].d < d - 30) this.O = this.O.filter(o => o.d > d - 25);
     while (this.line.length > 2 && this.line[1][0] < d - 20) this.line.shift();
   }
@@ -88,6 +88,13 @@ class Mod {
   moss(x, y, d, w, l) { const g = new THREE.SphereGeometry(1, 24, 10, 0, PI * 2, 0, PI / 2).scale(w, .12, l), p = g.attributes.position, u = g.attributes.uv; for (let i = 0; i < p.count; i++) { const X = p.getX(i), Z = p.getZ(i), k = 1 + noise(X * 2 + d, 1, Z * 2) * .3; p.setXYZ(i, X * k, p.getY(i), Z * k); u.setXY(i, X / 2.4, Z / 2.4); } g.computeVertexNormals(); this.add('moss', g.translate(x, y, -d)); }
 }
 
+/** Long straight run with raised edges where the chaser hunts the car. */
+function chase(b, mat) {
+  const D = b.d, x = b.x * .5, y = b.y, hw = 3.7, n = 5, L = Math.round(b.v * 15.5); let d = D;
+  for (let k = 0; k < n; k++) { b.deck({ d0: d, len: L / n - .03, cx: x, hw, y, n: 4 + k % 2, mat }); d += L / n; }
+  for (const s of [-1, 1]) { b.add(mat === 'wood' ? 'crate' : mat, plank({ l: x + s * (hw + .02) - .12, r: x + s * (hw + .02) + .12, y: y + .34, d0: D + 3, d1: D + L, th: .62, step: 8, tint: .82 })); for (let q = D + 5; q < D + L; q += 6.5) b.add(mat === 'wood' ? 'crate' : mat, beam([x + s * (hw + .2), y - .6, -q], [x + s * (hw + .2), y + .55, -q], .24, .24, .7)); }
+  b.L([D, b.x], [D + 8, x], [D + L, x]); b.coins(4, D + L - 22, D + L - 8, x); b.t.chase = { d0: D, d1: D + L, x, hw }; b.x = x; b.d = D + L;
+}
 // ------------------------------------------------------------------ world 1: greenhouse
 const W1 = {
   start(b) { b.deck({ len: 40, hw: 3, n: 4 }); b.pot(-5, b.d + 14, 1.3, -2.8, 'heart', false); b.can(4.7, b.d + 24, -.9, .8); b.add('crate', slabBox(3.6, 6.4, -1.3, -.95, b.d + 20, b.d + 28)); b.L([b.d, 0], [b.d + 40, 0]); b.coins(4, b.d + 24, b.d + 34, 0); b.d += 40; },
@@ -140,9 +147,10 @@ export function extraMaterials(patch, TEX) {
   MAT.rustD = MAT.rust.clone(); MAT.rustD.side = THREE.DoubleSide; patch(MAT.rustD);
   MAT.water2 = MAT.water.clone(); MAT.water2.normalMap = TEX.water_n; MAT.water2.opacity = .55; MAT.water2.normalScale.set(.26, .26); patch(MAT.water2, { flow: .2 });
 }
+const chaseDry = b => chase(b, 'wood'), chaseWet = b => chase(b, 'woodwet');
 export const WORLDS = [
-  { first: [W1.start, W1.tomatoes, W1.ramp, W1.soil, W1.tunnel, W1.carrots, W1.gap, W1.hanging, W1.bean, W1.herbs, W1.boards, W1.wicker, W1.pots], pool: Object.entries(W1).filter(([k]) => !['start', 'finish'].includes(k)).map(e => e[1]), start: W1.start, finish: W1.finish, names: W1 },
-  { first: [W2.start, W2.mound, W2.culvert, W2.barrel, W2.gutter, W2.stream, W2.bridge, W2.tables, W2.stones, W2.stream, W2.barrel], pool: [W2.mound, W2.culvert, W2.barrel, W2.gutter, W2.stream, W2.bridge, W2.tables, W2.stones], start: W2.start, finish: W2.finish, names: W2 }];
+  { first: [W1.start, W1.tomatoes, W1.ramp, W1.soil, W1.tunnel, W1.carrots, W1.gap, W1.hanging, W1.bean, W1.herbs, W1.boards, W1.wicker, W1.pots], pool: Object.entries(W1).filter(([k]) => !['start', 'finish'].includes(k)).map(e => e[1]), start: W1.start, finish: W1.finish, chase: chaseDry, names: { ...W1, chase: chaseDry } },
+  { first: [W2.start, W2.mound, W2.culvert, W2.barrel, W2.gutter, W2.stream, W2.bridge, W2.tables, W2.stones, W2.stream, W2.barrel], pool: [W2.mound, W2.culvert, W2.barrel, W2.gutter, W2.stream, W2.bridge, W2.tables, W2.stones], start: W2.start, finish: W2.finish, chase: chaseWet, names: { ...W2, chase: chaseWet } }];
 export function course(w, round) {
-  const W = WORLDS[w]; if (!round) return [...W.first, W.finish]; const p = [...W.pool]; for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; } return [W.start, ...p, W.finish];
+  const W = WORLDS[w]; if (!round) return [...W.first, W.chase, W.finish]; const p = [...W.pool]; for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; } return [W.start, ...p, W.chase, W.finish];
 }

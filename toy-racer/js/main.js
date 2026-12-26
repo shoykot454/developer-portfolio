@@ -3,6 +3,8 @@ import { buildGeometry } from './props.js';
 import { buildCar, Tracks, Particles } from './car.js';
 import { Track, course, extraMaterials, speedAt, GRAV, WORLDS } from './track.js';
 import { Greenhouse, Creek, Rain } from './scenery.js';
+import { CARS } from './vehicles.js';
+import { CHASERS, marker } from './chasers.js';
 import { Sound } from './audio.js';
 
 const $ = id => document.getElementById(id), bn = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
@@ -10,21 +12,42 @@ const store = { get: k => { try { return +localStorage.getItem('toyrace.' + k) |
 const V3 = THREE.Vector3, snd = new Sound(), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let stage, track, car, trail, fx, rain, worlds = [], W;
 
-const G = { mode: 'load', world: 0, round: 0, lives: 3, stars: 0, base: 0, t: 0, best: store.get('best') };
+const G = { mode: 'load', world: 0, round: 0, lives: 3, stars: 0, base: 0, t: 0, best: store.get('best'), bank: store.get('bank'), own: store.get('own') | 1, car: 0, pick: 0 };
+G.car = clamp(store.get('car'), 0, CARS.length - 1); if (!(G.own >> G.car & 1)) G.car = 0;
+const perk = k => CARS[G.car].perk[k];
 const C = { x: 0, d: 0, y: 0, vy: 0, h: 0, vx: 0, v: 0, air: false, airT: 0, kind: 'wood', slip: 0, g0: 0, pitch: 0, roll: 0, sq: 0, sqv: 0, steer: 0, wetT: 0, combo: 0 };
-const inp = { s: 0, key: 0, touch: null };
+// the chase: one of the CHASERS runs behind the car and strikes at the circle on the ground
+const CH = { on: false, mode: '', t: 0, gap: 20, x: 0, lx: 0, lock: 0, aim: 0, hit: 0, warn: 0, n: 0, kind: 0, auto: 0, f: 0, spin: 0 };
+const inp = { dx: 0, s: 0, key: 0, touch: null };
 
 // ------------------------------------------------------------ simulation (fixed step)
-function place(p) { Object.assign(C, { x: p.x, d: p.d + 1.5, y: p.y, vy: 0, h: 0, vx: 0, v: speedAt(p.d, G.round) * .72, air: false, airT: 0, pitch: 0, roll: 0, steer: 0, slip: 0, wetT: 0, combo: 0, cp: p }); C.y = track.hit(C.x, C.d)?.y ?? p.y; C.g0 = C.y; trail.reset(); }
+function place(p) { Object.assign(C, { x: p.x, d: p.d + 1.5, y: p.y, vy: 0, h: 0, vx: 0, v: speedAt(p.d, G.round) * .72, air: false, airT: 0, pitch: 0, roll: 0, steer: 0, slip: 0, wetT: 0, combo: 0, cp: p }); C.y = track.hit(C.x, C.d)?.y ?? p.y; C.g0 = C.y; trail.reset(); chaseOff(); }
 export function bot() { // follows the course's racing line; used for the title screen and for testing
-  const look = 4.2 + C.v * .12, tx = track.lineAt(C.d + look); return clamp((Math.atan2(tx - C.x, look) * 1.9), -1, 1);
+  const look = 4.2 + C.v * .12; let tx = track.lineAt(C.d + look); const z = track.chase;
+  if (z && CH.on && CH.lock) tx = CH.lx + (CH.lx > z.x ? -2.3 : 2.3); return clamp((Math.atan2(tx - C.x, look) * 1.9), -1, 1);
+}
+function chaseOff() { Object.assign(CH, { on: false, mode: '', aim: 0, hit: 0, lock: 0, warn: 0, auto: 0, f: 0, n: 0 }); }
+function chaseStep(dt, ev) {
+  const z = track.chase; if (!z || C.d < z.d0 - 1) return; CH.auto = Math.max(0, CH.auto - dt); CH.warn = Math.max(0, CH.warn - dt);
+  if (!CH.on) { if (CH.mode === 'done' || C.d < z.d0 + 7 || C.d > z.d1 - 60) return; Object.assign(CH, { on: true, mode: 'in', t: 0, gap: 24, x: z.x, auto: 1.5, f: 1, n: 0, kind: (G.round * 2 + G.world) % CHASERS.length }); ev.push('chase'); }
+  CH.t += dt; const T = CH.t, lim = z.hw - .62, hurry = Math.max(.42, .62 - G.round * .05);
+  if (Math.abs(C.x - z.x) > lim && C.d < z.d1) { C.x = z.x + Math.sign(C.x - z.x) * lim; if (Math.abs(C.vx) > 3) ev.push('rail'); C.vx *= -.15; }
+  if (C.d > z.d1 - 34 && CH.mode !== 'give' && CH.mode !== 'hit') { CH.mode = 'give'; CH.t = 0; CH.f = 0; CH.auto = 1.0; CH.lock = 0; ev.push('safe'); }
+  const next = m => { CH.mode = m; CH.t = 0; };
+  if (CH.mode === 'in') { CH.gap = damp(CH.gap, 5.6, 2.2, dt); if (T > 2.1) next('run'); }
+  else if (CH.mode === 'run') { CH.gap = damp(CH.gap, CH.warn > 0 ? 4.7 : 5.6, 3, dt); if (T > CH.wait) { next('aim'); ev.push('aim'); } }
+  else if (CH.mode === 'aim') { CH.aim = smooth(T / .3); if (T < .24) { CH.lx = clamp(C.x + C.vx * .1, z.x - lim, z.x + lim); CH.lock = 0; } else CH.lock = 1; if (T > .24 + hurry) next('hit'); }
+  else if (CH.mode === 'hit') { CH.hit = smooth(T / .13); if (CH.lock && T > .13) { CH.lock = 0; const near = Math.abs(C.x - CH.lx) < 1.02; ev.push(near ? 'caught' : 'dodge'); if (near) { if (CH.warn > 0) ev.push(['crash', 'caught']); else { CH.warn = 6; C.v *= .8; C.sqv -= 6; C.vx = (Math.sign(C.x - CH.lx) || 1) * 5; } } } if (T > .3) next('back'); }
+  else if (CH.mode === 'back') { CH.aim = 0; CH.hit = 1 - smooth(T / .35); if (T > .4) { CH.hit = 0; CH.wait = Math.max(.3, rr(.55, 1.05) - G.round * .08); next('run'); } }
+  else if (CH.mode === 'give') { CH.aim = CH.hit = 0; CH.gap += dt * (3 + T * 9); if (CH.gap > 34) { CH.on = false; CH.mode = 'done'; } }
+  CH.wait ??= .8; CH.x = damp(CH.x, CH.lock || CH.hit > .3 ? CH.lx : lerp(z.x, C.x, .8), CH.lock ? 9 : 4, dt);
 }
 function step(dt, steer) {
   const ev = [];
-  C.steer = damp(C.steer, steer, 13, dt);
+  if (CH.auto > 0) steer = bot(); const turn = perk('turn') || 1; C.steer = damp(C.steer, steer, 13 * turn, dt);
   const target = speedAt(C.d, G.round) * (C.kind === 'soil' || C.kind === 'leaf' ? .9 : 1); C.v = damp(C.v, target, C.v < target ? 1.1 : 2, dt);
   C.slip = damp(C.slip, C.wetT > 0 ? 1 : 0, 5, dt); C.wetT -= dt;
-  C.h = damp(C.h, C.steer * .62, C.air ? 2.5 : 11, dt);
+  C.h = damp(C.h, C.steer * .62 * (1 + (turn - 1) * .5), C.air ? 2.5 : 11 * turn, dt);
   C.vx = damp(C.vx, Math.sin(C.h) * C.v, C.air ? .8 : lerp(15, 3.2, C.slip), dt);
   if (!C.air) { const L = track.hit(C.x - .3, C.d, C.y + .5), R = track.hit(C.x + .3, C.d, C.y + .5); if (L && R && L.s === R.s) C.vx -= clamp((R.y - L.y) / .6, -1, 1) * 13 * dt; }
   C.x += C.vx * dt; C.d += Math.cos(C.h) * C.v * dt;
@@ -45,7 +68,8 @@ function step(dt, steer) {
       if (o.soft) { if (!o.hit) { o.hit = 1; ev.push('leaf'); C.v *= .82; } C.vx -= Math.sign(dx || 1) * 9 * dt; break; }
       if (Math.abs(dx) > R * .74 || f < 0) { C.x -= Math.sign(dx) * (R - dist + .02); C.vx = -Math.sign(dx) * 2.2; if (!o.hit) { o.hit = 1; ev.push('bump'); } } else ev.push(['crash', 'front']); break; }
   }
-  for (const c of track.coins) if (!c.got && Math.abs(c.d - C.d) < .9 && Math.abs(c.x - C.x) < .95 && Math.abs(c.y - C.y - .5) < 1.1) { c.got = 1; ev.push(['coin', c]); }
+  chaseStep(dt, ev); const mag = perk('magnet') || 1;
+  for (const c of track.coins) if (!c.got && Math.abs(c.d - C.d) < .9 && Math.abs(c.x - C.x) < .95 * mag && Math.abs(c.y - C.y - .5) < 1.1) { c.got = 1; ev.push(['coin', c]); }
   track.extend(C.d); return ev;
 }
 
@@ -59,22 +83,22 @@ function load(world, round) { G.round = round; setWorld(world); W.reset(); track
 function reflect() { // capture this world's own light once and use it for reflections and fill light
   const s = stage; if (!W.shot) { W.update(0); car.root.visible = false; s.scene.environment = W.env; W.shot = s.capture(new V3(0, W.light.eye ?? 2, -10)); car.root.visible = true; } s.scene.environment = W.shot;
 }
-function newGame() { snd.init(); G.lives = 3; G.stars = 0; G.base = 0; load(0, 0); go('play'); banner('গ্রিনহাউস'); hud(); }
+function newGame() { snd.init(); G.max = 3 + (perk('lives') || 0); G.lives = G.max; G.stars = 0; G.base = 0; load(0, 0); go('play'); banner('গ্রিনহাউস'); hud(); }
 const show = (id, on) => $(id).classList.toggle('on', on);
-function go(m) { G.mode = m; G.mt = 0; for (const s of ['title', 'over', 'pause']) show(s, m === s); show('hud', m === 'play' || m === 'crash' || m === 'finish'); }
+function go(m) { G.mode = m; G.mt = 0; for (const s of ['title', 'over', 'pause', 'garage']) show(s, m === s); show('hud', m === 'play' || m === 'crash' || m === 'finish'); if (m !== 'play') $('banner').classList.remove('go'); }
 function banner(t) { const b = $('banner'); b.textContent = t; b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); }
 const score = () => G.base + Math.max(0, Math.floor(C.d));
-function hud() { $('stars').textContent = bn(G.stars); $('dist').textContent = bn(score()); $('lives').innerHTML = [0, 1, 2].map(i => `<i class="${i < G.lives ? '' : 'off'}"></i>`).join(''); }
-function gameOver() { const s = score(), rec = s > G.best; if (rec) { G.best = s; store.set('best', s); } $('oDist').textContent = bn(s); $('oStars').textContent = bn(G.stars); $('oBest').textContent = rec ? 'নতুন রেকর্ড!' : 'সেরা: ' + bn(G.best) + ' মিটার'; go('over'); }
+function hud() { $('stars').textContent = bn(G.stars); $('dist').textContent = bn(score()); $('lives').innerHTML = Array.from({ length: G.max || 3 }, (_, i) => `<i class="${i < G.lives ? '' : 'off'}"></i>`).join(''); }
+function gameOver() { const s = score(), rec = s > G.best; if (rec) { G.best = s; store.set('best', s); } $('oDist').textContent = bn(s); $('oStars').textContent = bn(G.stars); $('oBank').textContent = 'মোট জমা ' + bn(G.bank); $('oBest').textContent = rec ? 'নতুন রেকর্ড!' : 'সেরা: ' + bn(G.best) + ' মিটার'; go('over'); }
 
 // ------------------------------------------------------------ crash tumble
 const wreck = { p: new V3(), v: new V3(), w: new V3(), q: new THREE.Quaternion() }, doll = { p: new V3(), v: new V3(), w: new V3(), q: new THREE.Quaternion() };
-function mountDriver() { car.tilt.add(car.driver); car.driver.position.set(0, 0.5, .12); car.driver.rotation.set(0, 0, 0); car.limbs.forEach((l, i) => l.rotation.set(i % 2 ? 1.45 : 1.25, 0, i % 2 ? 0 : (i ? 1 : -1) * .22)); car.tilt.position.set(0, 0, 0); car.tilt.rotation.set(0, 0, 0); }
+function mountDriver() { car.tilt.add(car.driver); car.driver.position.set(...car.seat); car.driver.rotation.set(0, 0, 0); car.limbs.forEach((l, i) => l.rotation.set(i % 2 ? car.leg : car.arm, 0, i % 2 ? 0 : (i ? 1 : -1) * .22)); car.tilt.position.set(0, 0, 0); car.tilt.rotation.set(0, 0, 0); }
 function crash(why) {
   if (G.mode !== 'play') { place(C.cp); return; }
   G.why = why; go('crash'); G.lives--; hud(); snd.crash(); if (why === 'splash') { snd.splash(); spray(40, [.8, .9, .95], .16, 5); }
-  car.root.updateMatrixWorld(true); const s = why === 'front' ? 1 : .35; const side = rnd() < .5 ? -1 : 1;
-  car.root.getWorldQuaternion(wreck.q); wreck.p.set(C.x, C.y + .35, -C.d); wreck.v.set(side * 1.1, why === 'splash' ? 1.5 : 3.6 * s + 1, C.v * (why === 'front' ? .16 : -.35)); wreck.w.set(-6.5 * s, side * 1.6, side * -4.5 * s);
+  car.root.updateMatrixWorld(true); const s = why === 'front' ? 1 : why === 'caught' ? .8 : .35; const side = rnd() < .5 ? -1 : 1;
+  car.root.getWorldQuaternion(wreck.q); wreck.p.set(C.x, C.y + car.hc, -C.d); wreck.v.set(side * 1.1, why === 'splash' ? 1.5 : 3.6 * s + 1, C.v * (why === 'front' ? .16 : why === 'caught' ? -.06 : -.35)); wreck.w.set(-6.5 * s, side * 1.6, side * -4.5 * s);
   car.driver.getWorldPosition(doll.p); car.driver.getWorldQuaternion(doll.q); stage.scene.attach(car.driver); doll.v.set(-side * 1.9, 5.2, -1.2 * s + (why === 'front' ? .6 : -3)); doll.w.set(-9, 3, side * 6);
   if (why === 'front') for (let i = 0; i < 16; i++) fx.emit(C.x + rr(-.4, .4), C.y + .4, -C.d - .7, rr(-3, 3), rr(1, 5), rr(0, 4), rr(.03, .08), rr(.4, .9), [.25, .13, .07]);
 }
@@ -89,12 +113,32 @@ let camSnap = true; const cam = { x: 0, y: 0, roll: 0, shake: 0, dark: 0 };
 function spray(n, col, size, up) { for (let i = 0; i < n; i++) fx.emit(C.x + rr(-.5, .5), C.y + .1, -C.d + rr(-.2, .6), rr(-2.4, 2.4), rr(.6, up), -C.v * .45 + rr(-1, 2), rr(size * .3, size), rr(.3, .7), col, .75, .5, 13); }
 function handle(ev) {
   for (const e of ev) { const [k, a] = Array.isArray(e) ? e : [e];
-    if (k === 'coin') { a.m.visible = false; if (G.mode === 'play') { G.stars++; snd.coin(C.combo++); hud(); } for (let i = 0; i < 7; i++) fx.emit(a.x, a.y, -a.d, rr(-2, 2), rr(0, 3), -C.v * .7 + rr(-2, 2), rr(.05, .11), .4, [1, .8, .25], 1, .6, 4); }
+    if (k === 'coin') { a.m.visible = false; if (G.mode === 'play') { earn(1); snd.coin(C.combo++); hud(); } for (let i = 0; i < 7; i++) fx.emit(a.x, a.y, -a.d, rr(-2, 2), rr(0, 3), -C.v * .7 + rr(-2, 2), rr(.05, .11), .4, [1, .8, .25], 1, .6, 4); }
     else if (k === 'land') { snd.land(a); cam.shake = Math.max(cam.shake, a * .16); dust(8); } else if (k === 'jump') snd.jump(); else if (k === 'leaf') { snd.leaf(); for (let i = 0; i < 9; i++) fx.emit(C.x + rr(-.5, .5), C.y + .4, -C.d - .4, rr(-2, 2), rr(1, 3.5), -C.v * .5, rr(.05, .13), .7, [.3, .62, .1], 1, 0, 7); }
+    else if (k === 'chase') { CH.wait = .7; snd.voice(CHASERS[CH.kind].id, 1); if (G.mode === 'play') banner(CHASERS[CH.kind].name + ' আসছে! লাল গোল দেখলে সরে যাও'); }
+    else if (k === 'aim') snd.voice(CHASERS[CH.kind].id, 0);
+    else if (k === 'dodge') { snd.strike(CHASERS[CH.kind].id); snd.dodge(); cam.shake = .14; thump(); if (G.mode === 'play') { earn(2); banner('ফাঁকি! +২'); } }
+    else if (k === 'caught') { snd.strike(CHASERS[CH.kind].id); snd.bump(); cam.shake = .3; thump(); if (G.mode === 'play' && CH.warn > 5.9) banner('সাবধান! আরেকবার লাগলেই ধরা'); }
+    else if (k === 'safe') { snd.win(); if (G.mode === 'play') { earn(5); banner('বেঁচে গেছো! +৫'); } }
+    else if (k === 'rail') { snd.bump(); cam.shake = Math.max(cam.shake, .05); }
     else if (k === 'splash') { snd.splash(); spray(22, [.8, .88, .92], .13, 3.6); } else if (k === 'bump') { snd.bump(); cam.shake = .12; } else if (k === 'crash') { crash(a); return true; } }
 }
 const DUST = { wood: null, soil: [.2, .11, .06], leaf: [.26, .5, .1], stone: [.6, .68, .72], pipe: null, water: [.78, .87, .92], wet: [.7, .8, .86], metal: null };
 function dust(n) { const c = DUST[C.kind]; if (!c) { for (let i = 0; i < n; i++) fx.emit(C.x + rr(-.6, .6), C.y + .08, -C.d + .4, rr(-1, 1), rr(.2, .8), -2, .16, .5, [.72, .6, .46], .22, 1, 0, 1.2); return; } const w = ['water', 'wet', 'stone'].includes(C.kind); for (let i = 0; i < n; i++) { const s = i % 2 ? 1 : -1; fx.emit(C.x + s * .42 + rr(-.1, .1), C.y + .05, -C.d + .62, rr(-.8, .8) + s * .5, rr(.8, 3), -C.v * .55 + rr(0, 3), w ? rr(.012, .045) : rr(.03, .085), rr(.3, .6), c, w ? .5 : 1, w ? .7 : 0, 13); } }
+function earn(n) { G.stars += n; G.bank += n; store.set('bank', G.bank); hud(); }
+function thump() { for (let i = 0; i < 22; i++) { const a = rnd() * 6.3; fx.emit(CH.lx + Math.cos(a) * .5, C.y + .06, -C.d + Math.sin(a) * .5, Math.cos(a) * rr(1, 4), rr(.5, 2.6), -C.v * .8 + Math.sin(a) * rr(1, 4), rr(.05, .22), rr(.3, .7), G.world ? [.72, .8, .86] : [.72, .6, .46], .4, 1, 3, .8); } }
+// ------------------------------------------------------------ chaser on screen
+const beasts = []; let mark;
+function drawChase(dt) {
+  let b = beasts[CH.kind]; if (CH.on && !b) { b = beasts[CH.kind] = CHASERS[CH.kind].make(); stage.scene.add(b.root); }
+  beasts.forEach((o, i) => o.root.visible = CH.on && i === CH.kind); $('danger').classList.toggle('on', CH.warn > 0 && G.mode === 'play'); mark.visible = CH.on && CH.mode === 'aim' && G.mode !== 'crash';
+  if (!CH.on) return; if (G.mode === 'crash') { CH.hit = damp(CH.hit, 0, 3, dt); CH.aim = 0; CH.gap = damp(CH.gap, 4.6, 3, dt); }
+  const gap = lerp(CH.gap, b.reach, CH.hit), d = C.d - gap; CH.y = damp(CH.y ?? C.y, track.hit(CH.x, d)?.y ?? C.y, 14, dt); b.root.position.set(CH.x, CH.y, -d); const dx = (CH.lock || CH.hit ? CH.lx : C.x) - CH.x; b.root.rotation.y = damp(b.root.rotation.y, clamp(-dx * .16, -.4, .4), 9, dt);
+  b.update(dt, { v: G.mode === 'crash' ? 2 : C.v * (CH.mode === 'give' ? .6 : 1), t: G.t, aim: CH.aim, hit: CH.hit });
+  if (mark.visible) { const p = 1 + .07 * Math.sin(G.t * 26), k = CH.lock ? 1 : 1.25; mark.position.set(CH.lx, (track.hit(CH.lx, C.d)?.y ?? C.y) + .05, -C.d); mark.scale.setScalar(p * k); mark.rotation.y = G.t * 1.6; mark.material.opacity = CH.lock ? .95 : .5; }
+  if (b.suck && rnd() < dt * 60) { const a = rr(-1.6, 1.6); fx.emit(CH.x + a, CH.y + .06, -d - rr(1.9, 3.4), -a * 1.4, .15, -C.v + 5, rr(.03, .08), .4, [.7, .62, .5], .7, 1, 0); }
+  if (G.mode !== 'crash' && rnd() < dt * 22 && !b.suck) fx.emit(CH.x + rr(-.6, .6), CH.y + .08, -d + rr(-.3, .8), rr(-1, 1), rr(.4, 1.6), -C.v * .3, rr(.1, .24), .6, G.world ? [.7, .78, .84] : [.72, .6, .46], .22, 1, 0, 1.2);
+}
 let dustT = 0; const tmp = new V3(), look = new V3();
 function visual(dt) {
   const s = stage, playing = G.mode === 'play' || G.mode === 'title' || G.mode === 'finish'; U.uTime.value = G.t;
@@ -103,57 +147,82 @@ function visual(dt) {
     C.pitch = damp(C.pitch, C.air ? clamp(C.vy * .045, -.32, .3) : clamp(Math.atan(F - B), -.4, .4), C.air ? 5 : 18, dt); C.roll = damp(C.roll, C.air ? C.roll * .9 : clamp(Math.atan((R - L) / .8), -.55, .55), 14, dt);
     C.sqv += (-C.sq * 190 - C.sqv * 13) * dt; C.sq = clamp(C.sq + C.sqv * dt, -.09, .09);
     const rough = C.air ? 0 : { soil: .017, leaf: .014, water: .014, stone: .009 }[C.kind] || .003; const j = Math.sin(C.d * 5.1) * rough + Math.sin(C.d * 8.3) * rough * .6;
-    car.root.position.set(C.x, C.y + .005 + Math.abs(C.roll) * .12, -C.d); car.root.rotation.set(C.pitch, -(C.h + C.slip * (C.h - C.vx / C.v) * 1.4), C.roll); car.body.position.y = C.sq + j; car.driver.position.y = 0.5 + C.sq * 1.3 + j; const lean = (C.steer * .62 - C.h) * .5 + C.steer * .055; car.body.rotation.z = lean; car.driver.rotation.z = -C.steer * .16; car.body.rotation.x = C.sq * .5; car.driver.rotation.y = -C.steer * .3;
-    for (const w of car.wheels) { w.spin.rotation.x -= C.v * dt / .21; if (w.front) w.rotation.y = -C.steer * .5; w.position.y = .212 - (C.air ? .05 : 0) + (C.air ? 0 : j * .5); }
+    car.root.position.set(C.x, C.y + .005 + Math.abs(C.roll) * .12, -C.d); car.root.rotation.set(C.pitch, -(C.h + C.slip * (C.h - C.vx / C.v) * 1.4), C.roll); car.body.position.y = C.sq + j; car.driver.position.y = car.seat[1] + C.sq * 1.3 + j; const lean = (C.steer * .62 - C.h) * .5 + C.steer * .055; car.body.rotation.z = lean; car.driver.rotation.z = -C.steer * .16; car.body.rotation.x = C.sq * .5; car.driver.rotation.y = -C.steer * .3;
+    for (const w of car.wheels) { w.spin.rotation.x -= C.v * dt / w.r; if (w.front) w.rotation.y = -C.steer * .5; w.position.y = w.by - (C.air ? .05 : 0) + (C.air ? 0 : j * .5); }
+    car.anim?.(car, dt, C.v, C.steer);
     const axl = C.steer * 5 + rr(-1, 1) * .6, azl = C.sqv * 1.2 + rr(-1, 1); car.avx += (axl - car.ax * 90 - car.avx * 5) * dt; car.avz += (azl * 2 + 6 - car.az * 80 - car.avz * 5) * dt; car.ax += car.avx * dt; car.az += car.avz * dt; for (const a of car.aseg) a.rotation.set(car.az * .32, 0, car.ax * .45);
     const S = { wood: .9, soil: .9, leaf: 0, stone: .5, pipe: .6, metal: .5, water: .25, wet: .2 }[C.kind] ?? .5; trail.update(C.x, C.d, C.h, (x, d) => { const h = track.hit(x, d, C.y + .3); return h && h.y > C.y - .3 ? h.y : null; }, !C.air, S);
     dustT += dt * C.v; if (dustT > .55) { dustT = 0; if (!C.air && DUST[C.kind]) dust(C.kind === 'soil' ? 5 : C.kind === 'stone' ? 1 : 4); }
   } else if (G.mode === 'crash') {
-    tumble(wreck, .3, dt, .6); tumble(doll, .12, dt, .62); car.root.position.copy(wreck.p).sub(tmp.set(0, .35, 0).applyQuaternion(wreck.q)); car.root.quaternion.copy(wreck.q); car.driver.position.copy(doll.p).sub(tmp.set(0, .18, 0).applyQuaternion(doll.q)); car.driver.quaternion.copy(doll.q); const fl = Math.min(1, doll.w.length() / 5); car.limbs.forEach((l, i) => l.rotation.set(Math.sin(G.mt * 17 + i * 2) * 1.6 * fl + (i % 2 ? .5 : 2), 0, (i > 1 ? 1 : -1) * (.5 + Math.cos(G.mt * 13 + i) * .7 * fl))); for (const w of car.wheels) w.spin.rotation.x -= 14 * Math.exp(-G.mt * 1.2) * dt;
+    tumble(wreck, car.hc - .05, dt, .6); tumble(doll, .12, dt, .62); car.root.position.copy(wreck.p).sub(tmp.set(0, car.hc, 0).applyQuaternion(wreck.q)); car.root.quaternion.copy(wreck.q); car.driver.position.copy(doll.p).sub(tmp.set(0, .18, 0).applyQuaternion(doll.q)); car.driver.quaternion.copy(doll.q); const fl = Math.min(1, doll.w.length() / 5); car.limbs.forEach((l, i) => l.rotation.set(Math.sin(G.mt * 17 + i * 2) * 1.6 * fl + (i % 2 ? .5 : 2), 0, (i > 1 ? 1 : -1) * (.5 + Math.cos(G.mt * 13 + i) * .7 * fl))); for (const w of car.wheels) w.spin.rotation.x -= 14 * Math.exp(-G.mt * 1.2) * dt;
     if (G.why !== 'splash' && rnd() < dt * 9) fx.emit(wreck.p.x, wreck.p.y + .2, wreck.p.z + rr(-.3, .3), rr(-.2, .2), rr(.7, 1.2), 0, .22, 1.3, [.55, .55, .56], .3, 1, -.4, .7);
   }
   for (const c of track.coins) if (!c.got && c.d - C.d < 60) { c.m.visible = c.d > C.d - .7; c.m.rotation.y = G.t * 3 + c.d; c.m.position.y = c.y + Math.sin(G.t * 3 + c.d) * .05; }
   // camera: low chase view, like looking over a tabletop
+  CH.spin = camSnap && !CH.on ? 0 : damp(CH.spin, CH.f, 5, dt); if (CH.spin < .002) CH.spin = 0; drawChase(dt);
   const port = s.w < s.h, D = port ? 5.9 : 5.7, H = port ? 2.25 : 2.05, cr = G.mode === 'crash'; const k = camSnap ? 1e3 : 1;
   cam.x = damp(cam.x, C.x + C.vx * .05, 11 * k, dt); cam.y = damp(cam.y, C.air ? C.y * .55 + cam.y * .45 : C.y, (C.air ? 5 : 8) * k, dt); if (cr) cam.y = damp(cam.y, Math.max(C.y, G.world ? -.9 : -3), 3, dt); cam.shake = Math.max(0, cam.shake - dt * .5); cam.d = cr ? damp(cam.d, C.d - .4, 3, dt) : C.d; camSnap = false;
   let z = 0; for (const q of track.zones) if (C.d > q.d0 - 1 && C.d - 2 < q.d1) z = Math.max(z, (1 - q.k) * smooth((C.d + 1 - q.d0) / 4) * smooth((q.d1 - C.d + 2) / 4)); cam.dark = damp(cam.dark, z, 9, dt); const low = cam.dark > .01 ? cam.dark : 0;
   const sh = calm ? 0 : cam.shake; s.cam.position.set(cam.x * 1 + rr(-1, 1) * sh, cam.y + H - low * .55 + rr(-1, 1) * sh, -(cam.d - D + low * .5)); look.set(cam.x + C.vx * .03, cam.y + .62 - low * .1 + (port ? -.32 : .1), -(cam.d + (port ? .0 : 1.5))); s.cam.up.set(calm ? 0 : -C.h * .055, 1, 0); s.cam.lookAt(look);
+  const fl = smooth(CH.spin); // during a chase the camera swings round in front of the car and looks back
+  if (fl > 0) { const a = fl * Math.PI, R = lerp(D, port ? 6.5 : 6.2, fl) * (1 - .34 * Math.sin(a)), q = track.chase, X = lerp(cam.x, q ? lerp(q.x, cam.x, .72) : cam.x, fl); s.cam.position.set(X + Math.sin(a) * R + rr(-1, 1) * sh, cam.y + lerp(H, port ? 2.75 : 2.1, fl) + rr(-1, 1) * sh, -(cam.d - Math.cos(a) * R)); look.lerp(tmp.set(X, cam.y + (port ? 1.5 : 1.3), -(cam.d - 1.6)), fl); s.cam.up.set(0, 1, 0); s.cam.lookAt(look); }
   if (cr) s.cam.lookAt(look.lerp(tmp.copy(wreck.p).add(doll.p).multiplyScalar(.5), .35));
-  tmp.set(C.x, C.y + .35, -C.d).project(s.cam); s.focus.set(tmp.x * .5 + .5, tmp.y * .5 + .5); s.blur = damp(s.blur, playing && !calm ? clamp(C.v / 16, 0, 1.25) : 0, 6, dt);
+  tmp.set(C.x, C.y + .35, -C.d).project(s.cam); s.focus.set(tmp.x * .5 + .5, tmp.y * .5 + .5); s.blur = damp(s.blur, playing && !calm ? clamp(C.v / 16, 0, 1.25) * (1 - .72 * smooth(CH.spin)) : 0, 6, dt);
   // sun follows the car, snapped to whole texels so shadows do not shimmer
-  const S = U.uSun.value, st = 40 / s.sun.shadow.mapSize.x * 2, cx = Math.round(C.x / st) * st, cz = Math.round((-C.d - 7) / st) * st; s.sun.target.position.set(cx, 0, cz); s.sun.position.set(cx + S.x * 34, S.y * 34, cz + S.z * 34);
+  const S = U.uSun.value, st = 40 / s.sun.shadow.mapSize.x * 2, cx = Math.round(C.x / st) * st, cz = Math.round((-C.d - 7 + 13 * fl) / st) * st; s.sun.target.position.set(cx, 0, cz); s.sun.position.set(cx + S.x * 34, S.y * 34, cz + S.z * 34);
   const L = W.light; s.scene.environmentIntensity = L.envI * (1 - low * .5); s.hemi.intensity = L.hemiI * (1 - low * .4); s.sun.intensity = L.sunI * (1 - low * .3);
-  W.update(C.d); if (rain.o.visible) { rain.o.material.uniforms.t.value = G.t; rain.update(G.t, s.cam, low > .5 ? 0 : 1); if (rnd() < dt * 40) { const x = C.x + rr(-4, 4), d = C.d + rr(-2, 14), h = track.hit(x, d); if (h && low < .3) for (let i = 0; i < 3; i++) fx.emit(x, h.y + .02, -d, rr(-.6, .6), rr(.6, 1.5), rr(-.6, .6), .035, .25, [.85, .92, 1], .6, .5, 9); } if (rnd() < dt * .045) { s.flash = calm ? 0 : .22; snd.noise(120, 2.4, .5, 'lowpass', .5, .5); } }
+  W.update(C.d); if (rain.o.visible) { rain.o.material.uniforms.t.value = G.t; rain.update(G.t, s.cam, low > .5 ? 0 : 1 - 2 * fl, .92 - .84 * fl); if (rnd() < dt * 40) { const x = C.x + rr(-4, 4), d = C.d + rr(-2, 14), h = track.hit(x, d); if (h && low < .3) for (let i = 0; i < 3; i++) fx.emit(x, h.y + .02, -d, rr(-.6, .6), rr(.6, 1.5), rr(-.6, .6), .035, .25, [.85, .92, 1], .6, .5, 9); } if (rnd() < dt * .045) { s.flash = calm ? 0 : .22; snd.noise(120, 2.4, .5, 'lowpass', .5, .5); } }
   else if (rnd() < dt * .35) snd.bird();
-  s.flash = damp(s.flash, 0, 7, dt); fx.update(dt, s.h * s.pr); snd.drive(C.v, C.air, C.kind, G.mode === 'play' || G.mode === 'finish');
+  s.flash = damp(s.flash, 0, 7, dt); fx.update(dt, s.h * s.pr); snd.eng = CARS[G.car].snd; snd.drive(C.v, C.air, C.kind, G.mode === 'play' || G.mode === 'finish');
 }
 const H = 1 / 120; let acc = 0, last = 0;
 function tick(dt) {
   G.t += dt; G.mt += dt; stage.fade = damp(stage.fade, 1, 3.5, dt);
   if (G.mode === 'play' || G.mode === 'title' || G.mode === 'finish') {
-    acc += dt; while (acc > H) { acc -= H; const s = G.mode === 'play' && !G.auto ? (inp.key || inp.s) : bot(); if (handle(step(H, s))) break; }
+    acc += dt; while (acc > H) { acc -= H; const s = G.mode === 'play' && !G.auto ? (inp.key || inp.s) * (CH.spin > .5 ? -1 : 1) : bot(); if (handle(step(H, s))) break; }
     if (G.mode === 'play') { $('dist').textContent = bn(score()); $('bar').style.transform = `scaleX(${clamp(C.d / total(), 0, 1)})`; if (C.d > track.end) { go('finish'); G.base += Math.floor(C.d); snd.win(); banner(G.world ? 'দারুণ! আবার গ্রিনহাউসে' : 'দারুণ! এবার বৃষ্টির ঝরনা'); } }
     else if (G.mode === 'title' && C.d > track.end) load(1 - G.world, 0);
     if (G.mode === 'finish' && G.mt > 1.0) { stage.fade = Math.max(0, 1 - (G.mt - 1.0) / .7); if (G.mt > 1.7) { const w = 1 - G.world, r = G.round + (w === 0 ? 1 : 0); load(w, r); stage.fade = 0; go('play'); hud(); } }
   }
+  if (G.mode === 'garage') { garageView(dt); return; }
   if (G.mode === 'crash') { if (G.mt > 1.5) stage.fade = Math.max(0, 1 - (G.mt - 1.5) / .3); if (G.mt > 1.85) { if (G.lives > 0) { mountDriver(); place(C.cp0); camSnap = true; go('play'); } else { gameOver(); stage.fade = .9; } } }
   // the last piece of track reached becomes the checkpoint
   if (G.mode !== 'crash') { const m = track.mods.filter(m => m.start.d <= C.d - 1).pop(); if (m) C.cp0 = C.cp = m.start; else C.cp0 ??= { x: 0, d: 0, y: 0 }; if (C.cp0.d < 0) C.cp0 = C.cp = { x: 0, d: 0, y: 0 }; }
   if (G.mode !== 'over' && G.mode !== 'pause') visual(dt);
 }
-const total = () => track.end < 1e9 ? (G.len = track.end) : Math.max(G.len || 0, C.d + 200, G.world ? 560 : 780);
+const total = () => track.end < 1e9 ? (G.len = track.end) : Math.max(G.len || 0, C.d + 200, G.world ? 800 : 1010);
 function frame(now) { requestAnimationFrame(frame); if (window.__manual) return; const raw = now - last; last = now; const dt = clamp(raw / 1000, .001, .05); if (document.hidden) return; tick(dt); stage.render(); if (raw < 200) stage.adapt(raw); }
+
+// ------------------------------------------------------------ garage
+const cars = []; let turnT = 0, turnV = 0;
+function useCar(i) { if (car) { mountDriver(); stage.scene.remove(car.root); } car = cars[i] ??= buildCar(CARS[i].id); stage.scene.add(car.root); car.root.visible = true; mountDriver(); }
+function garage() { snd.init(); stage.fade = 0; load(0, 0); place({ x: 0, d: 6, y: 0 }); beasts.forEach(b => b.root.visible = false); mark.visible = false; G.pick = G.car; turnT = .55; turnV = 0; CH.spin = 0; go('garage'); garageCard(); }
+function garageCard() {
+  const c = CARS[G.pick], own = G.own >> G.pick & 1, b = $('gGo'), need = c.price - G.bank; useCar(G.pick); $('gName').textContent = c.name; $('gText').textContent = c.text; $('gBank').textContent = bn(G.bank);
+  b.textContent = own ? 'এটা নিয়ে খেলো' : need > 0 ? `আর ${bn(need)} তারা লাগবে` : `${bn(c.price)} তারায় কিনে নাও`; b.disabled = !own && need > 0; $('gDots').innerHTML = CARS.map((_, i) => `<i class="${i === G.pick ? 'on' : ''}"></i>`).join('');
+}
+function garageMove(k) { G.pick = (G.pick + k + CARS.length) % CARS.length; if (CARS[G.pick].snd.bell) snd.bell(); else snd.jump(); turnV = k * 5; garageCard(); }
+function garageGo() {
+  if (!(G.own >> G.pick & 1)) { const c = CARS[G.pick]; if (G.bank < c.price) return; G.bank -= c.price; G.own |= 1 << G.pick; store.set('bank', G.bank); store.set('own', G.own); G.car = G.pick; store.set('car', G.car); snd.buy(); turnV = 9; garageCard(); return; }
+  G.car = G.pick; store.set('car', G.car); newGame();
+}
+function garageBack() { useCar(G.car); load(0, 0); go('title'); titleText(); }
+function titleText() { $('best').textContent = G.best ? 'সেরা: ' + bn(G.best) + ' মিটার' : ''; $('tBank').textContent = bn(G.bank); }
+function garageView(dt) {
+  const s = stage, port = s.w < s.h; U.uTime.value = G.t; turnV = damp(turnV, inp.touch ? 0 : .45, 3, dt); turnT += turnV * dt - inp.dx * .012; inp.dx = 0; car.root.position.set(C.x, C.y + .005, -C.d); car.root.rotation.set(0, turnT, 0); car.body.position.y = 0; car.body.rotation.set(0, 0, 0); for (const w of car.wheels) { w.position.y = w.by; if (w.front) w.rotation.y = .25; } car.anim?.(car, dt, .6, .3);
+  const R = port ? 3.7 : 3.5; s.cam.up.set(0, 1, 0); s.cam.position.set(C.x, C.y + 1.55, -C.d + R); s.cam.lookAt(C.x, C.y + (port ? .42 : .30), -C.d); s.focus.set(.5, .5); s.blur = 0; const S = U.uSun.value; s.sun.target.position.set(C.x, 0, -C.d); s.sun.position.set(C.x + S.x * 34, S.y * 34, -C.d + S.z * 34); s.sun.intensity = W.light.sunI; s.scene.environmentIntensity = W.light.envI; s.hemi.intensity = W.light.hemiI; for (const c of track.coins) c.m.visible = false; W.update(C.d); fx.update(dt, s.h * s.pr); snd.drive(0, false, 'wood', false);
+}
 
 // ------------------------------------------------------------ input
 function controls() {
   const cv = $('game'), end = () => { inp.touch = null; inp.s = 0; };
-  cv.addEventListener('pointerdown', e => { inp.touch = { id: e.pointerId, x: e.clientX }; try { cv.setPointerCapture(e.pointerId); } catch { } });
-  cv.addEventListener('pointermove', e => { const t = inp.touch; if (!t || t.id !== e.pointerId) return; const R = clamp(innerWidth * .17, 45, 110); let d = e.clientX - t.x; if (Math.abs(d) > R) { t.x = e.clientX - Math.sign(d) * R; d = Math.sign(d) * R; } inp.s = d / R; });
+  cv.addEventListener('pointerdown', e => { inp.touch = { id: e.pointerId, x: e.clientX, l: e.clientX }; try { cv.setPointerCapture(e.pointerId); } catch { } });
+  cv.addEventListener('pointermove', e => { const t = inp.touch; if (!t || t.id !== e.pointerId) return; inp.dx += t.l - e.clientX; t.l = e.clientX; const R = clamp(innerWidth * .17, 45, 110); let d = e.clientX - t.x; if (Math.abs(d) > R) { t.x = e.clientX - Math.sign(d) * R; d = Math.sign(d) * R; } inp.s = d / R; });
   for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(k, end);
   const keys = {}; const upd = () => { inp.key = ((keys.ArrowRight || keys.KeyD) ? 1 : 0) - ((keys.ArrowLeft || keys.KeyA) ? 1 : 0); };
-  addEventListener('keydown', e => { keys[e.code] = 1; upd(); if (e.repeat) return; if (e.code === 'Space' || e.code === 'Enter') { if (document.activeElement?.tagName === 'BUTTON') return; if (G.mode === 'title' || G.mode === 'over') newGame(); else if (G.mode === 'pause') go('play'); e.preventDefault(); } if (e.code === 'Escape' || e.code === 'KeyP') pause(); if (e.code.startsWith('Arrow')) e.preventDefault(); });
+  addEventListener('keydown', e => { keys[e.code] = 1; upd(); if (e.repeat) return; if (e.code === 'Space' || e.code === 'Enter') { if (document.activeElement?.tagName === 'BUTTON') return; if (G.mode === 'title' || G.mode === 'over') newGame(); else if (G.mode === 'pause') go('play'); e.preventDefault(); } if (G.mode === 'garage') { if (e.code === 'ArrowLeft') garageMove(-1); if (e.code === 'ArrowRight') garageMove(1); if (e.code === 'Escape') garageBack(); } if (e.code === 'Escape' || e.code === 'KeyP') pause(); if (e.code.startsWith('Arrow')) e.preventDefault(); });
   addEventListener('keyup', e => { keys[e.code] = 0; upd(); }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; upd(); pause(true); }); document.addEventListener('visibilitychange', () => document.hidden && pause(true));
-  $('play').onclick = $('again').onclick = newGame; $('resume').onclick = () => { snd.init(); go('play'); }; $('restart').onclick = newGame; $('pauseB').onclick = () => pause(); $('mute').onclick = () => { snd.mute(snd.on); $('mute').classList.toggle('off', !snd.on); $('mute').setAttribute('aria-pressed', String(!snd.on)); };
+  $('play').onclick = $('again').onclick = newGame; $('toG').onclick = $('toG2').onclick = garage; $('gPrev').onclick = () => garageMove(-1); $('gNext').onclick = () => garageMove(1); $('gGo').onclick = garageGo; $('gBack').onclick = garageBack; $('resume').onclick = () => { snd.init(); go('play'); }; $('restart').onclick = newGame; $('pauseB').onclick = () => pause(); $('mute').onclick = () => { snd.mute(snd.on); $('mute').classList.toggle('off', !snd.on); $('mute').setAttribute('aria-pressed', String(!snd.on)); };
   document.addEventListener('contextmenu', e => e.preventDefault());
 }
 function pause(only) { if (G.mode === 'play') { go('pause'); snd.drive(0, false, 'wood', false); } else if (G.mode === 'pause' && !only) go('play'); }
@@ -162,9 +231,9 @@ async function boot() {
   try {
     stage = new Stage($('game')); await loadTextures(p => { $('lb').style.transform = `scaleX(${p})`; });
     buildMaterials(); extraMaterials(patch, TEX); buildGeometry();
-    track = new Track(stage.scene); trail = new Tracks(stage.scene); fx = new Particles(stage.scene); rain = new Rain(stage.scene); car = buildCar(); stage.scene.add(car.root);
-    controls(); load(0, 0); $('best').textContent = G.best ? 'সেরা: ' + bn(G.best) + ' মিটার' : ''; stage.fade = 0; go('title'); $('load').classList.remove('on');
-    Object.assign(window, { __g: { G, C, stage, track, tick, load, newGame, step, bot, go, crash, WORLDS, place, setWorld, handle } }); requestAnimationFrame(frame);
+    track = new Track(stage.scene); trail = new Tracks(stage.scene); fx = new Particles(stage.scene); rain = new Rain(stage.scene); mark = marker(); stage.scene.add(mark); await Promise.race([document.fonts?.load('800 40px "Baloo Da 2"', 'মায়ের'), new Promise(r => setTimeout(r, 2500))]).catch(() => { }); useCar(G.car);
+    controls(); load(0, 0); titleText(); stage.fade = 0; go('title'); $('load').classList.remove('on');
+    Object.assign(window, { __g: { CH, CARS, useCar, garage, garageMove, garageGo, garageBack, visual, G, C, stage, track, tick, load, newGame, step, bot, go, crash, WORLDS, place, setWorld, handle } }); requestAnimationFrame(frame);
   } catch (e) { console.error(e); $('lt').textContent = 'এই ডিভাইসে 3D (WebGL) চালু করা গেল না। অন্য ব্রাউজারে চেষ্টা করো।'; }
 }
 boot();

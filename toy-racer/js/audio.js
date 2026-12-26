@@ -14,7 +14,7 @@ export class Sound {
   mute(v) { this.on = !v; if (this.m) this.m.gain.value = v ? 0 : .8; }
   drive(v, air, kind, active) {
     if (!this.c) return; const t = this.c.currentTime, S = (p, x, k = .06) => p.setTargetAtTime(x, t, k), n = v / 15;
-    S(this.eg.gain, active ? .085 : 0, .1); for (const o of this.os) S(o.frequency, (62 + 58 * n + (air ? 46 : 0)) * o.r); S(this.ef.frequency, 420 + 700 * n + (air ? 500 : 0));
+    const E = this.eng ?? { g: 1, f: 1 }; S(this.eg.gain, active ? .085 * E.g : 0, .1); for (const o of this.os) S(o.frequency, (62 + 58 * n + (air ? 46 : 0)) * o.r * E.f); S(this.ef.frequency, 420 + 700 * n + (air ? 500 : 0));
     const K = { wood: [260, .22], soil: [520, .2], leaf: [2600, .16], stone: [420, .2], pipe: [180, .3], metal: [900, .16], water: [1500, .26], wet: [1200, .24] }[kind] || [300, .2]; S(this.road.b.frequency, K[0]); S(this.road.g.gain, active && !air ? K[1] * n : 0); S(this.wind.g.gain, active ? .05 * n : .02);
   }
   world(w) { this.w = w; if (this.c) this.rain.g.gain.setTargetAtTime(w ? .075 : 0, this.c.currentTime, .5); }
@@ -28,5 +28,15 @@ export class Sound {
   bump() { this.noise(700, .12, .4); this.tone(200, 90, .12, .3); }
   crash() { this.noise(900, .5, .8); this.tone(160, 40, .3, .6); [.1, .19, .31, .5].forEach((t, i) => { this.noise(1600 - i * 200, .1, .35 / (i + 1), 'bandpass', 3, t); this.tone(420 - i * 60, 200, .07, .16, 'square', t); }); }
   win() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, .3, .16, 'triangle', i * .12)); }
+  bell() { for (const t of [0, .16]) { this.tone(2100, 2080, .32, .07, 'sine', t); this.tone(3170, 3150, .22, .04, 'sine', t); } }
+  buy() { [659, 784, 988, 1319].forEach((f, i) => this.tone(f, f, .22, .14, 'triangle', i * .08)); }
+  dodge() { this.noise(2400, .22, .22, 'bandpass', 1); this.tone(660, 1320, .16, .1, 'triangle', .05); }
+  strike(k) { this.noise(k === 'vacuum' ? 500 : 420, .22, .75); this.tone(k === 'hen' ? 300 : 170, 55, .2, .5); }
+  /** Voices of the chasers: loud on arrival, short when aiming. */
+  voice(k, loud) {
+    if (k === 'hen') { const n = loud ? 6 : 2; for (let i = 0; i < n; i++) { const l = loud && i === n - 1, f = l ? 620 : 430 + Math.random() * 60; this.tone(f, l ? 900 : f * .72, l ? .42 : .085, .12, 'sawtooth', i * .13); this.noise(1500, l ? .3 : .07, .10, 'bandpass', 4, i * .13); } }
+    else if (k === 'cat') { if (loud) { this.tone(520, 880, .28, .12, 'sawtooth'); this.tone(880, 380, .55, .13, 'sawtooth', .26); this.tone(1040, 760, .7, .05, 'triangle', .1); } else { this.noise(3800, .4, .30, 'bandpass', .7); this.tone(300, 240, .3, .06, 'sawtooth'); } }
+    else { this.tone(loud ? 120 : 420, loud ? 460 : 640, loud ? .9 : .16, .09, 'sawtooth'); this.noise(900, loud ? 1.2 : .3, .2, 'bandpass', 1.4); if (!loud) this.tone(980, 980, .07, .08, 'square', .1); }
+  }
   bird() { const f = 2400 + Math.random() * 1500; for (let i = 0; i < 2 + Math.random() * 3; i++) this.tone(f * (1 + Math.random() * .2), f * .8, .08, .018, 'sine', i * .12); }
 }
