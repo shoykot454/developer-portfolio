@@ -5,5 +5,7 @@ A 3D toy-car runner built with three.js. No build step: serve this folder over H
 - Steer: drag left/right, or arrow keys / A D. `P` or `Esc` pauses.
 - `js/track.js` holds the course modules (`W1` greenhouse, `W2` creek). Add a function there and list it in `WORLDS` to add a set piece.
 - `js/scenery.js` surroundings, `js/car.js` car, driver, tracks and particles, `js/core.js` materials and post-processing, `js/audio.js` synthesised sound.
-- Textures in `tex/` are generated procedurally by `tools/make_textures.py` (needs numpy, scipy, Pillow).
+- Plants, soil, pebbles and moss in `tex/` are 3D models rendered with Blender Cycles (`tools/render/`: `leaves.py` and `skin.py` draw single leaves, `plants.py <name>` and `tiles.py <name>` render them with matching normal maps; needs `pip install bpy scipy pillow OpenEXR`). A few smaller textures come from `tools/make_textures.py`.
+- Wood, stone, clay, paving and the skies are made by `tools/render/photo.py` from CC0 scans by [Poly Haven](https://polyhaven.com): brown_planks_04, rock_05, mossy_rock, floor_tiles_08, plaster_grey_04, coast_sand_01 and kloofendal_48d_partly_cloudy_puresky. CC0 needs no credit; it is given here anyway. The script reads them from the npm packages `aframe-enviropacks` and `com.mavrodiev.asset-library`, unpacked in `../dl/`; `ship.py` then converts the renders to webp.
+- Reflections are captured from the scene itself when a world loads. On slow devices the game lowers resolution and drops ambient occlusion by itself.
 - three.js r180 is vendored in `lib/` (MIT).

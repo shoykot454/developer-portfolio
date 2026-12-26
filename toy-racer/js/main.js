@@ -52,10 +52,13 @@ function step(dt, steer) {
 // ------------------------------------------------------------ worlds and flow
 function setWorld(w) {
   G.world = w; worlds[w] ??= w ? new Creek(stage) : new Greenhouse(stage); if (W) stage.scene.remove(W.root); W = worlds[w]; stage.scene.add(W.root);
-  const L = W.light, s = stage; s.scene.fog = W.fog; s.scene.environment = W.env; s.scene.environmentIntensity = L.envI; s.sun.color.set(L.sun); s.sun.intensity = L.sunI; s.hemi.color.set(L.hemi[0]); s.hemi.groundColor.set(L.hemi[1]); s.hemi.intensity = L.hemiI; U.uGoboK.value = L.gobo; U.uSun.value.set(...L.dir).normalize();
+  const L = W.light, s = stage; s.scene.fog = W.fog; s.scene.environment = W.shot ?? W.env; s.scene.environmentIntensity = L.envI; s.sun.color.set(L.sun); s.sun.intensity = L.sunI; s.hemi.color.set(L.hemi[0]); s.hemi.groundColor.set(L.hemi[1]); s.hemi.intensity = L.hemiI; U.uGoboK.value = L.gobo; U.uSun.value.set(...L.dir).normalize();
   s.mOut.uniforms.expo.value = L.expo; s.mOut.uniforms.sat.value = L.sat; s.mOut.uniforms.tint.value.set(...L.tint); rain.o.visible = !!w; snd.world(w);
 }
-function load(world, round) { G.round = round; setWorld(world); W.reset(); track.start(world, round, course(world, round)); place({ x: 0, d: 0, y: 0 }); mountDriver(); camSnap = true; }
+function load(world, round) { G.round = round; setWorld(world); W.reset(); track.start(world, round, course(world, round)); place({ x: 0, d: 0, y: 0 }); mountDriver(); reflect(); camSnap = true; }
+function reflect() { // capture this world's own light once and use it for reflections and fill light
+  const s = stage; if (!W.shot) { W.update(0); car.root.visible = false; s.scene.environment = W.env; W.shot = s.capture(new V3(0, W.light.eye ?? 2, -10)); car.root.visible = true; } s.scene.environment = W.shot;
+}
 function newGame() { snd.init(); G.lives = 3; G.stars = 0; G.base = 0; load(0, 0); go('play'); banner('গ্রিনহাউস'); hud(); }
 const show = (id, on) => $(id).classList.toggle('on', on);
 function go(m) { G.mode = m; G.mt = 0; for (const s of ['title', 'over', 'pause']) show(s, m === s); show('hud', m === 'play' || m === 'crash' || m === 'finish'); }
@@ -91,7 +94,7 @@ function handle(ev) {
     else if (k === 'splash') { snd.splash(); spray(22, [.8, .88, .92], .13, 3.6); } else if (k === 'bump') { snd.bump(); cam.shake = .12; } else if (k === 'crash') { crash(a); return true; } }
 }
 const DUST = { wood: null, soil: [.2, .11, .06], leaf: [.26, .5, .1], stone: [.6, .68, .72], pipe: null, water: [.78, .87, .92], wet: [.7, .8, .86], metal: null };
-function dust(n) { const c = DUST[C.kind]; if (!c) { for (let i = 0; i < n; i++) fx.emit(C.x + rr(-.6, .6), C.y + .08, -C.d + .4, rr(-1, 1), rr(.2, .8), -2, .16, .5, [.72, .6, .46], .22, 1, 0, 1.2); return; } const w = ['water', 'wet', 'stone'].includes(C.kind); for (let i = 0; i < n; i++) { const s = i % 2 ? 1 : -1; fx.emit(C.x + s * .42 + rr(-.1, .1), C.y + .05, -C.d + .62, rr(-.8, .8) + s * .5, rr(.8, 3), -C.v * .55 + rr(0, 3), w ? rr(.03, .09) : rr(.03, .085), rr(.3, .6), c, w ? .6 : 1, w ? .5 : 0, 13); } }
+function dust(n) { const c = DUST[C.kind]; if (!c) { for (let i = 0; i < n; i++) fx.emit(C.x + rr(-.6, .6), C.y + .08, -C.d + .4, rr(-1, 1), rr(.2, .8), -2, .16, .5, [.72, .6, .46], .22, 1, 0, 1.2); return; } const w = ['water', 'wet', 'stone'].includes(C.kind); for (let i = 0; i < n; i++) { const s = i % 2 ? 1 : -1; fx.emit(C.x + s * .42 + rr(-.1, .1), C.y + .05, -C.d + .62, rr(-.8, .8) + s * .5, rr(.8, 3), -C.v * .55 + rr(0, 3), w ? rr(.012, .045) : rr(.03, .085), rr(.3, .6), c, w ? .5 : 1, w ? .7 : 0, 13); } }
 let dustT = 0; const tmp = new V3(), look = new V3();
 function visual(dt) {
   const s = stage, playing = G.mode === 'play' || G.mode === 'title' || G.mode === 'finish'; U.uTime.value = G.t;
@@ -109,17 +112,17 @@ function visual(dt) {
     tumble(wreck, .3, dt, .6); tumble(doll, .12, dt, .62); car.root.position.copy(wreck.p).sub(tmp.set(0, .35, 0).applyQuaternion(wreck.q)); car.root.quaternion.copy(wreck.q); car.driver.position.copy(doll.p).sub(tmp.set(0, .18, 0).applyQuaternion(doll.q)); car.driver.quaternion.copy(doll.q); const fl = Math.min(1, doll.w.length() / 5); car.limbs.forEach((l, i) => l.rotation.set(Math.sin(G.mt * 17 + i * 2) * 1.6 * fl + (i % 2 ? .5 : 2), 0, (i > 1 ? 1 : -1) * (.5 + Math.cos(G.mt * 13 + i) * .7 * fl))); for (const w of car.wheels) w.spin.rotation.x -= 14 * Math.exp(-G.mt * 1.2) * dt;
     if (G.why !== 'splash' && rnd() < dt * 9) fx.emit(wreck.p.x, wreck.p.y + .2, wreck.p.z + rr(-.3, .3), rr(-.2, .2), rr(.7, 1.2), 0, .22, 1.3, [.55, .55, .56], .3, 1, -.4, .7);
   }
-  for (const c of track.coins) if (!c.got && c.d - C.d < 60) { c.m.rotation.y = G.t * 3 + c.d; c.m.position.y = c.y + Math.sin(G.t * 3 + c.d) * .05; }
+  for (const c of track.coins) if (!c.got && c.d - C.d < 60) { c.m.visible = c.d > C.d - .7; c.m.rotation.y = G.t * 3 + c.d; c.m.position.y = c.y + Math.sin(G.t * 3 + c.d) * .05; }
   // camera: low chase view, like looking over a tabletop
-  const port = s.w < s.h, D = port ? 5.15 : 5.5, H = port ? 2.2 : 2.05, cr = G.mode === 'crash'; const k = camSnap ? 1e3 : 1;
+  const port = s.w < s.h, D = port ? 5.9 : 5.7, H = port ? 2.25 : 2.05, cr = G.mode === 'crash'; const k = camSnap ? 1e3 : 1;
   cam.x = damp(cam.x, C.x + C.vx * .05, 11 * k, dt); cam.y = damp(cam.y, C.air ? C.y * .55 + cam.y * .45 : C.y, (C.air ? 5 : 8) * k, dt); if (cr) cam.y = damp(cam.y, Math.max(C.y, G.world ? -.9 : -3), 3, dt); cam.shake = Math.max(0, cam.shake - dt * .5); cam.d = cr ? damp(cam.d, C.d - .4, 3, dt) : C.d; camSnap = false;
   let z = 0; for (const q of track.zones) if (C.d > q.d0 - 1 && C.d - 2 < q.d1) z = Math.max(z, (1 - q.k) * smooth((C.d + 1 - q.d0) / 4) * smooth((q.d1 - C.d + 2) / 4)); cam.dark = damp(cam.dark, z, 9, dt); const low = cam.dark > .01 ? cam.dark : 0;
-  const sh = calm ? 0 : cam.shake; s.cam.position.set(cam.x * 1 + rr(-1, 1) * sh, cam.y + H - low * .55 + rr(-1, 1) * sh, -(cam.d - D + low * .5)); look.set(cam.x + C.vx * .03, cam.y + .62 - low * .1 + (port ? -.02 : .2), -(cam.d + (port ? .0 : 1.5))); s.cam.up.set(calm ? 0 : -C.h * .055, 1, 0); s.cam.lookAt(look);
+  const sh = calm ? 0 : cam.shake; s.cam.position.set(cam.x * 1 + rr(-1, 1) * sh, cam.y + H - low * .55 + rr(-1, 1) * sh, -(cam.d - D + low * .5)); look.set(cam.x + C.vx * .03, cam.y + .62 - low * .1 + (port ? -.32 : .1), -(cam.d + (port ? .0 : 1.5))); s.cam.up.set(calm ? 0 : -C.h * .055, 1, 0); s.cam.lookAt(look);
   if (cr) s.cam.lookAt(look.lerp(tmp.copy(wreck.p).add(doll.p).multiplyScalar(.5), .35));
   tmp.set(C.x, C.y + .35, -C.d).project(s.cam); s.focus.set(tmp.x * .5 + .5, tmp.y * .5 + .5); s.blur = damp(s.blur, playing && !calm ? clamp(C.v / 16, 0, 1.25) : 0, 6, dt);
   // sun follows the car, snapped to whole texels so shadows do not shimmer
   const S = U.uSun.value, st = 40 / s.sun.shadow.mapSize.x * 2, cx = Math.round(C.x / st) * st, cz = Math.round((-C.d - 7) / st) * st; s.sun.target.position.set(cx, 0, cz); s.sun.position.set(cx + S.x * 34, S.y * 34, cz + S.z * 34);
-  const L = W.light; s.scene.environmentIntensity = L.envI * (1 - low * .82); s.hemi.intensity = L.hemiI * (1 - low * .82); s.sun.intensity = L.sunI * (1 - low * .3);
+  const L = W.light; s.scene.environmentIntensity = L.envI * (1 - low * .5); s.hemi.intensity = L.hemiI * (1 - low * .4); s.sun.intensity = L.sunI * (1 - low * .3);
   W.update(C.d); if (rain.o.visible) { rain.o.material.uniforms.t.value = G.t; rain.update(G.t, s.cam, low > .5 ? 0 : 1); if (rnd() < dt * 40) { const x = C.x + rr(-4, 4), d = C.d + rr(-2, 14), h = track.hit(x, d); if (h && low < .3) for (let i = 0; i < 3; i++) fx.emit(x, h.y + .02, -d, rr(-.6, .6), rr(.6, 1.5), rr(-.6, .6), .035, .25, [.85, .92, 1], .6, .5, 9); } if (rnd() < dt * .045) { s.flash = calm ? 0 : .22; snd.noise(120, 2.4, .5, 'lowpass', .5, .5); } }
   else if (rnd() < dt * .35) snd.bird();
   s.flash = damp(s.flash, 0, 7, dt); fx.update(dt, s.h * s.pr); snd.drive(C.v, C.air, C.kind, G.mode === 'play' || G.mode === 'finish');

@@ -38,19 +38,21 @@ function bodyGeometry() {
   return g;
 }
 function paint() {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const g = c.getContext('2d'), X = x => (x + .5) * 1024;
-  g.fillStyle = '#0a3bd6'; g.fillRect(0, 0, 1024, 256);
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 256; // stripes, edge lines and a little road dust
+  const g = c.getContext('2d'), X = x => (x + .5) * 1024;
+  g.fillStyle = '#0b52cc'; g.fillRect(0, 0, 1024, 256);
   g.fillStyle = '#fbfbf6'; for (const s of [-1, 1]) { const a = X(s * .05), b = X(s * .165); g.fillRect(Math.min(a, b), 0, Math.abs(b - a), 256); }
+  for (let i = 0; i < 900; i++) { const y = Math.random(), k = y > .8 || y < .16 ? 1 : .25; g.fillStyle = `rgba(150,118,84,${(Math.random() * .16 * k).toFixed(3)})`; g.beginPath(); g.ellipse(Math.random() * 1024, y * 256, 1 + Math.random() * 7, .6 + Math.random() * 1.6, 0, 0, 7); g.fill(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
 export function buildCar() {
-  const P = o => patch(new THREE.MeshPhysicalMaterial({ envMapIntensity: 2.2, ...o }));
+  const P = o => patch(new THREE.MeshPhysicalMaterial({ envMapIntensity: 1.35, ...o }));
   const M = {
     body: P({ map: paint(), roughness: .32, clearcoat: 1, clearcoatRoughness: .07 }),
     red: P({ color: 0xd3101c, roughness: .3, clearcoat: .8 }), chrome: P({ color: 0xe8edf0, metalness: 1, roughness: .16 }),
     white: P({ color: 0xf4f3ec, roughness: .4 }), black: P({ color: 0x0b0b0c, roughness: .55 }), tyre: P({ color: 0x17171a, roughness: .88 }),
-    amber: P({ color: 0xff9a10, roughness: .15, clearcoat: 1, emissive: 0xb04a00 }), rlamp: P({ color: 0xe01010, roughness: .2, emissive: 0x700000 }),
+    amber: P({ color: 0xff8400, roughness: .2, clearcoat: 1, emissive: 0x9a3c00, envMapIntensity: .7 }), rlamp: P({ color: 0xe01010, roughness: .2, emissive: 0x700000 }),
     skin: P({ color: 0xe2b48e, roughness: .6 }), vest: P({ color: 0xd0151a, roughness: .7 }), shirt: P({ color: 0xefe6d6, roughness: .8 }),
     teal: P({ color: 0x0f8fd0, roughness: .55 }), lime: P({ color: 0x2fc45a, roughness: .55 }),
   };
@@ -80,7 +82,7 @@ export function buildCar() {
     A(M.white, cyl(.036, .036, .1), s * .15, .2, .86, PI / 2); A(M.black, cyl(.025, .025, .012), s * .15, .2, .912, PI / 2);
     A(M.rlamp, sph(.03), s * .315, .40, .775);
     A(M.red, new THREE.CapsuleGeometry(.05, .1, 6, 14), s * .415, .57, .44, PI / 2);
-    A(M.chrome, cyl(.074, .06, .05), s * .395, .565, .53, PI / 2); A(M.amber, sph(.062), s * .395, .565, .552, 0, 0, 0, 1, 1, .45);
+    A(M.chrome, cyl(.074, .06, .05), s * .395, .565, .53, PI / 2); A(M.chrome, new THREE.TorusGeometry(.069, .011, 10, 32), s * .395, .565, .556); A(M.chrome, new THREE.TorusGeometry(.03, .006, 8, 24), s * .395, .565, .574); A(M.amber, sph(.062), s * .395, .565, .552, 0, 0, 0, 1, 1, .45);
     for (const [dx, dy] of [[.075, .085], [.105, -.012]]) { A(M.red, cyl(.03, .03, .16, 16), s * (.4 + dx), .6 + dy, .43, PI / 2); A(M.white, cyl(.034, .034, .03, 18), s * (.4 + dx), .6 + dy, .52, PI / 2); A(M.black, cyl(.023, .023, .006, 16), s * (.4 + dx), .6 + dy, .538, PI / 2); }
     A(M.chrome, cyl(.068, .05, .05), s * .27, .43, -.80, PI / 2); A(M.white, sph(.06), s * .27, .43, -.822, 0, 0, 0, 1, 1, .45);
     A(M.chrome, tube([[s * .30, .2, -.28], [s * .43, .2, -.2], [s * .43, .2, .2], [s * .30, .2, .28]], .016));

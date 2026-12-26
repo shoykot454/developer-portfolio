@@ -16,17 +16,18 @@ export const noise = (x, y = 0, z = 0) => vn(x, y, z) * .65 + vn(x * 2.1 + 9, y 
 export function plank({ l, r, y, d0, d1, th = .22, step = 60, tint = 1, bevel = .035, seed = rnd(), uvS = 4 }) {
   l = f(l); r = f(r); y = f(y); const n = Math.max(1, Math.ceil((d1 - d0) / step)), pos = [], uv = [], col = [], idx = [];
   const prof = [[0, -th, .45], [0, -bevel, .8], [0, -bevel, .9], [bevel, 0, .92], [bevel, 0, 1], [1 - 0, 0, 1], [1, 0, .92], [2, -bevel, .9], [2, -bevel, .8], [2, -th, .45], [2, -th, .35], [0, -th, .35]];
-  const U = seed * 7.3, V = seed * 5.1, P = prof.length;
+  const V = seed * 5.1, P = prof.length, slot = Math.floor(seed * 997) % 6, off = (seed * 31.7) % 1; // each board uses one of the six photographed planks
+  const uu = (s, w) => { const k = Math.min(1, w / 1.7); return (slot + .05 + .9 * (off * (1 - k) + s * k)) / 6; };
   for (let i = 0; i <= n; i++) {
     const d = lerp(d0, d1, i / n), a = l(d), b = r(d); let acc = 0, px = a, py = -th;
     prof.forEach(([k, dy, c], j) => {
       const x = j === 3 || j === 4 ? a + bevel : j === 5 || j === 6 ? b - bevel : k === 0 ? a : b, yy = y(d, x) + dy; acc += Math.hypot(x - px, dy - py); px = x; py = dy;
-      pos.push(x, yy, -d); uv.push(U + (j >= 3 && j <= 6 ? x - a : acc) / uvS, V + d / uvS); const cc = c * tint; col.push(cc, cc, cc);
+      pos.push(x, yy, -d); uv.push(j >= 3 && j <= 6 ? uu((x - a) / (b - a), b - a) : uu(clamp(.5 + dy / 1.7, 0, 1), 1.7), V + d / 10); const cc = c * tint; col.push(cc, cc, cc);
       if (i < n && j < P - 1 && j % 2 === 0) { const p = i * P + j, q = p + P; idx.push(p, p + 1, q, q, p + 1, q + 1); }
     });
   }
   for (const i of [0, n]) { // end caps show end grain
-    const d = i ? d1 : d0, a = l(d), b = r(d), o = pos.length / 3; for (const [x, dy] of [[a, -th], [b, -th], [b, -.01], [a, -.01]]) { pos.push(x, y(d, x) + dy, -d); uv.push(U + dy / uvS, V + x / uvS); const c = (dy < -.05 ? .5 : .85) * tint; col.push(c, c, c); }
+    const d = i ? d1 : d0, a = l(d), b = r(d), o = pos.length / 3; for (const [x, dy] of [[a, -th], [b, -th], [b, -.01], [a, -.01]]) { pos.push(x, y(d, x) + dy, -d); uv.push(uu(clamp(.5 + dy, 0, 1), 1.7), V + x / 10); const c = (dy < -.05 ? .5 : .85) * tint; col.push(c, c, c); }
     i ? idx.push(o, o + 2, o + 1, o, o + 3, o + 2) : idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
@@ -78,17 +79,17 @@ const plant = (w, h, k = 2, b = .12) => { const gs = []; for (let i = 0; i < k; 
 function rock(seed, detail = 5, flat = .75) {
   let g = new THREE.IcosahedronGeometry(1, detail); g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g, 1e-4); const p = g.attributes.position, uv = [], col = [], v = new V3();
   const cuts = Array.from({ length: 9 }, (_, i) => { const a = i * 2.4 + seed, y = Math.sin(seed * 7 + i * 1.9); return [new V3(Math.cos(a) * Math.sqrt(1 - y * y), y, Math.sin(a) * Math.sqrt(1 - y * y)), .72 + .2 * Math.abs(Math.sin(seed * 3 + i))]; });
-  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); for (const [n, d] of cuts) { const e = v.dot(n) - d; if (e > 0) v.addScaledVector(n, -e * .85); } const k = 1 + noise(v.x * 1.7 + seed * 9, v.y * 1.7, v.z * 1.7) * .16 + noise(v.x * 6 + seed, v.y * 6, v.z * 6) * .035; v.multiplyScalar(k); v.y *= flat; p.setXYZ(i, v.x, v.y, v.z); uv.push((v.x + v.y * .5) * .5 + seed, (v.z - v.y * .5) * .5 + seed); const c = clamp(.78 + v.y * .5, .42, 1); col.push(c, c, c); }
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); for (const [n, d] of cuts) { const e = v.dot(n) - d; if (e > 0) v.addScaledVector(n, -e * .85); } const k = 1 + noise(v.x * 1.7 + seed * 9, v.y * 1.7, v.z * 1.7) * .16 + noise(v.x * 6 + seed, v.y * 6, v.z * 6) * .035; v.multiplyScalar(k); v.y *= flat; p.setXYZ(i, v.x, v.y, v.z); uv.push((v.x + v.y * .5) * .5 + seed, (v.z - v.y * .5) * .5 + seed); const c = clamp(.86 + v.y * .4, .6, 1); col.push(c, c, c); }
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
 }
 function lettuce() {
   const gs = [];
   for (const [n, len, out, b] of [[9, 1.0, 1.02, .62], [8, .95, .72, .8], [7, .85, .42, .98], [5, .68, .16, 1.12]]) for (let k = 0; k < n; k++) {
-    const g = new THREE.PlaneGeometry(1, 1, 14, 9), p = g.attributes.position, col = [], ph = rnd() * 9, L = len * rr(.9, 1.1);
+    const g = new THREE.PlaneGeometry(1, 1, 18, 12), p = g.attributes.position, col = [], ph = rnd() * 9, L = len * rr(.9, 1.1);
     for (let i = 0; i < p.count; i++) {
       const s = p.getX(i) * 2, t = p.getY(i) + .5, w = (.12 + .55 * Math.sin(Math.min(1, t * 1.02) * PI * .62)) * L, ed = Math.abs(s) ** 2 * .7 + t ** 3, ruf = (Math.sin(s * 7 + ph) * .5 + Math.sin(s * 13 + t * 7 + ph) * .5) * .1 * ed;
       const an = lerp(.15, out * 1.25, t), rad = .05 + Math.sin(an) * L * t + ruf, y = Math.cos(an) * L * t * .95 + ruf * .9 + (1 - Math.abs(s) ** 4) * .02; p.setXYZ(i, s * w, y, rad - s * s * .14 * L);
-      const c = [lerp(.72, .17, smooth(t * 1.25)), lerp(.85, .56, smooth(t * 1.2)), lerp(.42, .035, smooth(t * 1.5))].map(v => v * b * (1 + ruf * 3.2) * (1 - .35 * (1 - t))); if (Math.abs(s) < .1 && t < .75) c.forEach((v, q) => c[q] = v * .6 + .3 * b * (1 - t)); col.push(...c);
+      const c = [lerp(1.7, .8, smooth(t * 1.25)), lerp(1.55, 1.15, smooth(t * 1.2)), lerp(3.4, .7, smooth(t * 1.5))].map(v => v * b * (1 + ruf * 3.2) * (1 - .35 * (1 - t))); if (Math.abs(s) < .1 && t < .75) c.forEach((v, q) => c[q] = v * 1.12); col.push(...c);
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.rotateY(k / n * PI * 2 + out * 2 + rr(-.15, .15)); g.computeVertexNormals(); gs.push(g);
   } return mergeGeometries(gs);
@@ -98,14 +99,14 @@ function tomato() {
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), e = Math.sqrt(x * x + z * z), lob = 1 + .028 * Math.cos(a * 6) * e + .02 * Math.cos(a * 4 + 1); const dip = y > 0 ? .19 * Math.exp(-((e / .34) ** 2)) : .06 * Math.exp(-((e / .25) ** 2)); p.setXYZ(i, x * lob * 1.05, y * .88 - Math.sign(y) * dip, z * lob * 1.05); const t = Math.exp(-((e / .42) ** 2)) * (y > 0 ? 1 : 0); col.push(1, 1 + t * 5, 1 + t * 1.2); }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
 }
-function calyx(sx = 2, sy = 6) {
-  const gs = []; for (let k = 0; k < 6; k++) { const g = new THREE.PlaneGeometry(.2, .62, sx, sy), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = (p.getY(i) + .31) / .62, x = p.getX(i) * (Math.sin(Math.min(1, t + .12) * PI) ** .8 + .04) * 1.2; p.setXYZ(i, x, .72 + .11 * Math.sin(t * PI * 1.1) + (t > .75 ? (t - .75) * .55 : 0) - Math.abs(x) * .5, t * .62); } g.rotateY(k * PI / 3 + rr(-.1, .1)); gs.push(g); }
+function calyx(sx = 4, sy = 12) {
+  const gs = []; for (let k = 0; k < 6; k++) { const g = new THREE.PlaneGeometry(.2, .62, sx, sy), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = (p.getY(i) + .31) / .62, x = p.getX(i) * (Math.sin(Math.min(1, t + .12) * PI) ** .8 + .04) * 1.2; p.setXYZ(i, x, .72 + .11 * Math.sin(t * PI * 1.1) + (t > .45 ? (t - .45) ** 1.5 * (.55 + .5 * Math.sin(k * 2.7)) : 0) - Math.abs(x) * .5, t * .62); } g.rotateY(k * PI / 3 + rr(-.1, .1)); gs.push(g); }
   gs.push(new THREE.CylinderGeometry(.045, .06, .3, 8).translate(0, .86, 0)); const m = mergeGeometries(gs); m.computeVertexNormals(); return m;
 }
 export function buildGeometry() {
   const RS = [1, 2.3, 3.7, 5.2]; G.rocks = RS.map(s => rock(s)); G.rocksM = RS.map(s => rock(s, 3)); G.rocksS = RS.map(s => rock(s, 1)); G.lettuce = lettuce(); G.tomato = tomato(); G.calyx = calyx(); G.calyxS = calyx(1, 3);
   G.tomS = new THREE.SphereGeometry(1, 12, 8); { const n = G.tomS.attributes.position.count; G.tomS.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3)); }
-  G.vine = card(1, 1.15, .3); G.big = card(1, 1, .28); G.sprout = plant(.95, 1); G.dill = plant(1, 1); G.reed = card(.75, 1, .1, 0, 6); G.cup = card(1, 1, .1); G.clover = plant(1.1, .85, 2, .2);
+  G.vine = card(1, 1.15, .3); G.big = card(1, 1, .28); G.sprout = plant(.95, 1); G.dill = plant(1, 1); G.reed = card(.75, 1, .1, 0, 6); G.cup = card(1, 1, .1); G.clover = plant(1.1, .72, 2, .2); { const u = G.clover.attributes.uv; for (let i = 0; i < u.count; i++) u.setY(i, .32 + u.getY(i) * .68); }
   G.pot = scaleUV(lathe([[0, 0], [.62, 0], [.66, .03], [.9, 1.42], [1.02, 1.42], [1.06, 1.46], [1.09, 1.92], [1.05, 1.97], [.96, 1.97], [.93, 1.9], [.9, 1.5]]), 2, 1); G.potSoil = scaleUV(lathe([[.93, 1.78], [.6, 1.9], [0, 1.98]].reverse().map(p => p)), 1, .4); G.potSoil = G.potSoil.toNonIndexed(); G.potSoil.computeVertexNormals();
   G.basket = scaleUV(mergeGeometries([lathe([[0, 0], [.55, 0], [.75, .2], [.95, .95], [.88, .95], [.85, .8]]), new THREE.TorusGeometry(.95, .06, 8, 40).rotateX(PI / 2).translate(0, .95, 0)]), 3, 1.2);
   G.cuke = new THREE.CapsuleGeometry(.2, 1.25, 8, 20); { const p = G.cuke.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) * (1 - .12 * y) + y * y * .12); p.setZ(i, p.getZ(i) * (1 - .12 * y)); } G.cuke.computeVertexNormals(); }
@@ -124,5 +125,5 @@ export const mtx = (x, y, z, s = 1, ry = 0, rx = 0, rz = 0, sy) => { O.position.
 export function inst(geo, mat, list, { cast = false, receive = true, colors } = {}) {
   const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((x, i) => m.setMatrixAt(i, x)); if (colors) list.forEach((_, i) => m.setColorAt(i, colors[i])); m.castShadow = cast; m.receiveShadow = receive; m.computeBoundingSphere(); m.userData.inst = true; return m;
 }
-export const tint = (a, b) => { const v = rr(a, b); return new THREE.Color(v * rr(.88, 1.15), v, v * rr(.6, .9)); };
+export const tint = (a, b) => { const v = rr(a, b); return new THREE.Color(v * rr(.86, 1.03), v, v * rr(.78, .98)); };
 export function bigTomato(r) { const g = new THREE.Group(), a = new THREE.Mesh(G.tomato, MAT.tomato), c = new THREE.Mesh(G.calyx, MAT.calyx); a.castShadow = c.castShadow = a.receiveShadow = true; g.add(a, c); g.scale.setScalar(r); return g; }
