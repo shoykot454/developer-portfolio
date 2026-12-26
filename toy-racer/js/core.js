@@ -61,7 +61,7 @@ export function patch(m, { sway = 0, flow = 0, trans = 0, fadeNear = 0, moss = 0
       .replace('#include <lights_fragment_begin>',
         'vec3 gWP = cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition; float sunDapple = dapple(gWP);' + (cover ? ' sunDapple *= .12 + 1.05*smoothstep(.18,.62, texture2D(uGobo, gWP.zy*.13+gWP.x*.09).r);' : '') + '\n' + LIGHT_CHUNK);
     if (trans) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>',
-      `#include <emissivemap_fragment>\n{ vec3 wp0 = cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition; totalEmissiveRadiance += pow(diffuseColor.rgb, vec3(.8)) * vec3(1.12,1.1,.5) * ${trans.toFixed(2)} * (.35 + dapple(wp0*vec3(1.6,.55,1.6))); }`);
+      `#include <emissivemap_fragment>\n{ vec3 wp0 = cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition; totalEmissiveRadiance += pow(diffuseColor.rgb, vec3(.8)) * vec3(1.22,1.16,.36) * ${trans.toFixed(2)} * (.22 + 1.5*pow(dapple(wp0*vec3(1.6,.55,1.6)), 1.6)); }`);
     if (fadeNear) s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>',
       `if (vViewPosition.z < ${fadeNear.toFixed(1)} && fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.99,78.23)))*43758.5) > vViewPosition.z/${fadeNear.toFixed(1)}) discard;\n#include <alphatest_fragment>`);
     // close up, a second finer copy of the picture adds grain that the big one cannot hold
@@ -112,6 +112,15 @@ float dapple(`)
   return m;
 }
 export const MAT = {}, QUALITY = { lite: false };
+const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t; };
+/** Dry bamboo: straw colour, long fibres, a dark ring under every node. */
+const cane = () => canvasTex(256, 2048, (g, w, h) => { g.fillStyle = '#c29a5c'; g.fillRect(0, 0, w, h); for (let i = 0; i < 900; i++) { g.fillStyle = rnd() < .5 ? `rgba(110,72,30,${rnd() * .22})` : `rgba(240,215,150,${rnd() * .22})`; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 4, 40 + rnd() * 300); }
+  for (let k = 0; k < 14; k++) { const y = (k + .5) * h / 14, q = g.createLinearGradient(0, y - 26, 0, y + 34); q.addColorStop(0, 'rgba(70,42,16,0)'); q.addColorStop(.42, 'rgba(70,42,16,.85)'); q.addColorStop(.48, 'rgba(236,212,150,.9)'); q.addColorStop(.6, 'rgba(70,42,16,.35)'); q.addColorStop(1, 'rgba(70,42,16,0)'); g.fillStyle = q; g.fillRect(0, y - 26, w, 60); } });
+/** Lettuce leaf: pale thick midrib that branches into a fine net, tender green between. v runs from the foot to the frilly edge. */
+const lettuceSkin = () => canvasTex(1024, 1024, (g, w, h) => { const q = g.createLinearGradient(0, h, 0, 0); q.addColorStop(0, '#d2eaa6'); q.addColorStop(.2, '#8ccc4a'); q.addColorStop(1, '#6cbc34'); g.fillStyle = q; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 700; i++) { const x = rnd() * w, y = rnd() * h, r = 8 + rnd() * 34, k = g.createRadialGradient(x, y, 0, x, y, r), c = rnd() < .5 ? '200,235,90' : '66,130,12'; k.addColorStop(0, `rgba(${c},.20)`); k.addColorStop(1, `rgba(${c},0)`); g.fillStyle = k; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+  const vein = (x, y, a, l, t, n) => { g.strokeStyle = `rgba(232,246,176,${n > 2 ? .7 : n > 1 ? .42 : .22})`; g.lineCap = 'round'; const k = 9; for (let i = 0; i < k; i++) { const X = x + Math.cos(a) * l / k, Y = y + Math.sin(a) * l / k; g.lineWidth = t * (1 - i / k * .8); g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); g.stroke(); x = X; y = Y; a += (rnd() - .5) * .22; if (n && i && rnd() < .8) vein(x, y, a + (i % 2 ? 1 : -1) * (.55 + rnd() * .4), l * .48, t * .5, n - 1); } };
+  vein(w / 2, h, -Math.PI / 2, h * .85, 26, 3); for (const s of [-1, 1]) { vein(w / 2, h * .96, -Math.PI / 2 + s * .5, h * .8, 9, 3); vein(w / 2, h * .8, -Math.PI / 2 + s * .95, h * .6, 6, 3); } });
 /** Tomato skin: fine pale specks, streaks running down from the stalk, and a bump map of tiny pores. */
 function tomatoSkin() {
   const W = 1024, H = 512, mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; }, a = mk(), b = mk(), g = a.getContext('2d'), h = b.getContext('2d'); g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, W, H); h.fillStyle = '#808080'; h.fillRect(0, 0, W, H);
@@ -125,9 +134,10 @@ export function buildMaterials() {
   const S = (key, o = {}, p) => patch(new THREE.MeshStandardMaterial({ map: TEX[key], normalMap: TEX[key + '_n'], roughness: .75, ...o }), p);
   const N = v => new THREE.Vector2(v, v);
   const wood = (color, k, o = {}, p) => patch(new THREE.MeshStandardMaterial({ map: TEX.wood, normalMap: TEX.wood_n, roughnessMap: TEX.wood_r, color, roughness: k, vertexColors: true, normalScale: N(.8), ...o }), { det: 4.3, dk: .75, ...p });
-  MAT.wood = wood(0xfff4f2, .95); MAT.wood2 = wood(0xfff3e4, .9); MAT.crate = wood(0xd2bfae, 1.15, { normalScale: N(1.1) });
+  MAT.wood = wood(0xf2c4ac, .95, {}, { dk: .4 }); MAT.wood2 = wood(0xf2c2a4, .9, {}, { dk: .4 }); MAT.crate = wood(0xd2bfae, 1.15, { normalScale: N(1.1) });
   MAT.woodwet = wood(0x8b7d72, .42, { normalScale: N(.9) });
-  MAT.soil = S('soil', { roughness: 1, normalScale: N(1.3) }, { det: 3.7 });
+  MAT.soil = S('soil', { roughness: 1, normalScale: N(.8), color: new THREE.Color(1.12, 1.02, .95) }, { det: 3.7, dk: .22 });
+  MAT.clod = S('soil', { roughness: 1, normalScale: N(.8), vertexColors: true, color: new THREE.Color(1.75, 1.6, 1.5), envMapIntensity: .4 }, { tri: .3 });
   MAT.pebbles = S('pebbles', { roughness: .34, normalScale: N(1.1) }, { det: 3.1, dk: .5 });
   MAT.stone = S('stone', { color: 0xe4ebf2, roughness: .5, normalScale: N(1.25), vertexColors: true }, { moss: 1, wet: .8, tri: .27, det: 4.1 });
   MAT.moss = S('moss', { roughness: 1, normalScale: N(1.1) }, { det: 3.3 });
@@ -144,19 +154,20 @@ export function buildMaterials() {
   MAT.calyx = patch(new THREE.MeshStandardMaterial({ map: TEX.skin, normalMap: TEX.skin_n, color: 0xa8c888, roughness: .7, side: THREE.DoubleSide }));
   MAT.cucumber = patch(new THREE.MeshPhysicalMaterial({ color: 0x2f7a1c, roughness: .42, clearcoat: .3, normalMap: TEX.toad_n }));
   MAT.pepper = patch(new THREE.MeshPhysicalMaterial({ color: 0xcf1408, roughness: .2, clearcoat: 1, clearcoatRoughness: .1 }));
-  MAT.zinc = patch(new THREE.MeshStandardMaterial({ color: 0xa9b2b8, roughness: .4, metalness: .45, roughnessMap: TEX.toad, side: THREE.DoubleSide }));
+  MAT.zinc = patch(new THREE.MeshStandardMaterial({ color: 0xb4bcc0, roughness: .8, metalness: .12, roughnessMap: TEX.toad, side: THREE.DoubleSide }));
   MAT.steel = patch(new THREE.MeshStandardMaterial({ color: 0xc6d2da, roughness: .5, metalness: .2 }));
   MAT.screw = patch(new THREE.MeshStandardMaterial({ color: 0x8d9298, roughness: .38, metalness: .85 }));
   MAT.dark = patch(new THREE.MeshStandardMaterial({ color: 0x101010, roughness: .6 }));
   MAT.plastic = patch(new THREE.MeshStandardMaterial({ color: 0x23262a, roughness: .5 }));
-  MAT.bamboo = patch(new THREE.MeshStandardMaterial({ map: TEX.wood, normalMap: TEX.wood_n, color: 0xdcd6bc, roughness: .7 }));
-  MAT.water = patch(new THREE.MeshStandardMaterial({ color: 0x1c2a2c, normalMap: TEX.water_n, normalScale: N(.34), roughness: .05, metalness: 0, transparent: true, opacity: .5, envMapIntensity: 1.25 }), { flow: .16 });
+  MAT.bamboo = patch(new THREE.MeshStandardMaterial({ map: cane(), color: 0xc4c4ae, roughness: .6 }));
+  MAT.hand = patch(new THREE.MeshStandardMaterial({ color: 0xc98a66, roughness: .6 })); MAT.sleeve = patch(new THREE.MeshStandardMaterial({ color: 0xa08a62, roughness: .95, normalMap: TEX.wicker_n, normalScale: N(.35) })); MAT.petal = patch(new THREE.MeshStandardMaterial({ color: 0xffc400, roughness: .6, side: THREE.DoubleSide, emissive: 0x5a3a00 })); MAT.lettuce = patch(new THREE.MeshStandardMaterial({ map: lettuceSkin(), color: new THREE.Color(1.0, 1.2, .85), emissive: 0x1a3606, envMapIntensity: .45, vertexColors: true, side: THREE.DoubleSide, roughness: .55, envMapIntensity: .55, normalMap: TEX.skin_n, normalScale: N(.5) }), { trans: .04 });
+  MAT.water = patch(new THREE.MeshStandardMaterial({ color: 0x2a3438, normalMap: TEX.water_n, normalScale: N(.4), roughness: .12, metalness: 0, transparent: true, opacity: .5, envMapIntensity: 2.4 }), { flow: .16 });
   MAT.puddle = patch(new THREE.MeshStandardMaterial({ color: 0x4a3a2c, normalMap: TEX.water_n, normalScale: N(.2), roughness: .04, transparent: true, opacity: .45, envMapIntensity: 1.1, depthWrite: false }), { flow: .05 });
-  MAT.drops = new THREE.MeshBasicMaterial({ color: 0xdcebf2, transparent: true, opacity: .75 });
+  MAT.drops = new THREE.MeshBasicMaterial({ color: 0xdcebf2, transparent: true, opacity: .55 });
   MAT.gold = new THREE.MeshStandardMaterial({ color: 0xffb52a, metalness: .55, roughness: .25, emissive: 0xa86200, envMapIntensity: 1.5 });
   const leaf = (key, trans, sway, o = {}) => patch(new THREE.MeshStandardMaterial({ map: TEX[key], normalMap: TEX[key + '_n'], normalScale: N(.75), alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide, roughness: .62, ...o }), { trans, sway, fadeNear: 1.6, cover: TEX[key].image.width });
-  MAT.tomleaf = leaf('tomleaf', .22, .06, { color: 0xe2ecb8 }); MAT.heart = MAT.seedling = leaf('leafs', .2, .05, { roughness: .5, normalScale: N(1) }); MAT.sepal = leaf('leafs', .08, 0, { roughness: .6, color: 0xc4d4b0 }); MAT.dill = leaf('dill', .24, .06);
-  MAT.reeds = leaf('reeds', .08, .09, { color: 0xc9c4b4, roughness: .72, normalScale: N(.45) }); MAT.cup = leaf('cup', .3, .07, { roughness: .4 }); MAT.clover = leaf('clover', .12, .04, { roughness: .6 });
+  MAT.tomleaf = leaf('tomleaf', .30, .06, { color: 0xe2ecb8 }); MAT.heart = MAT.seedling = leaf('leafs', .27, .05, { roughness: .5, normalScale: N(1) }); MAT.sepal = leaf('leafs', .08, 0, { roughness: .6, color: 0xc4d4b0 }); MAT.dill = leaf('dill', .24, .06);
+  MAT.reeds = leaf('reeds', .08, .09, { color: 0xc9c4b4, roughness: .72, normalScale: N(.45) }); MAT.cup = leaf('cup', .12, .07, { roughness: .4, color: 0xffd9a0 }); MAT.clover = leaf('clover', .12, .04, { roughness: .6 });
 }
 
 // ------------------------------------------------------------ renderer + post

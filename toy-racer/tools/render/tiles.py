@@ -34,14 +34,14 @@ if W=='pebbles':
             n-=1;pts.append((x,y,r));wrap(P[int(R.random()*len(P))],x,y,r*.18,(r*rr(.95,1.25),r*rr(.8,1.02),r),rot(9,.25),.5)
     lib.GAIN=.62
 if W=='soil':
-    light(top=.9,sun=2.2,sdir=(-.5,.45,.8),ang=35);ms=[mat(f's{i}',c,1.,noise=(tuple(v*2.1 for v in c),18,.03)) for i,c in enumerate([(.085,.050,.030),(.062,.038,.024),(.11,.068,.040),(.05,.032,.022)])];P=[]
+    light(top=.9,sun=2.2,sdir=(-.5,.45,.8),ang=35);ms=[mat(f's{i}',c,1.,noise=(tuple(v*2.1 for v in c),18,.03)) for i,c in enumerate([(.098,.046,.024),(.078,.036,.019),(.112,.054,.028),(.066,.031,.017)])];P=[]
     for i in range(12):d=lump(i,4,.55,1.7,.75,.28);d.materials.append(ms[i%4]);P.append(d)
     st=mat('st',(.30,.27,.23),.7,noise=((.45,.40,.34),9,.01));sm=lump(40,3,.25);sm.materials.append(st);bk=mat('bk',(.22,.13,.06),.8);gnd(ms[1],-.02)
-    for r0,r1,n in((.10,.19,70),(.05,.10,500),(.022,.05,4200),(.010,.022,9000)):
+    for r0,r1,n in((.09,.15,150),(.05,.09,900),(.022,.05,4600),(.010,.022,8000)):
         for _ in range(n):x,y,r=rr(-2,2),rr(-2,2),rr(r0,r1);wrap(P[int(R.random()*12)],x,y,r*rr(-.1,.3),(r*rr(.8,1.3),r,r),rot(9,3),.3)
-    for _ in range(60):r=rr(.015,.04);wrap(sm,rr(-2,2),rr(-2,2),.05,(r,r,r),rot(),.2)
+    for _ in range(14):r=rr(.010,.022);wrap(sm,rr(-2,2),rr(-2,2),.05,(r,r,r),rot(),.2)
     cy=bpy.data.meshes.new('c');b=bmesh.new();bmesh.ops.create_cone(b,segments=6,radius1=1,radius2=.7,depth=2);b.to_mesh(cy);cy.materials.append(bk)
-    for _ in range(90):wrap(cy,rr(-2,2),rr(-2,2),.09,(.007,.007,rr(.05,.16)),Matrix.Rotation(rr(0,6.3),4,'Z')@Matrix.Rotation(1.5,4,'X'),.3)
+    for _ in range(12):wrap(cy,rr(-2,2),rr(-2,2),.09,(.007,.007,rr(.05,.16)),Matrix.Rotation(rr(0,6.3),4,'Z')@Matrix.Rotation(1.5,4,'X'),.3)
     lib.GAIN=1.5
 if W=='moss':
     light(top=.9,sun=2.4,sdir=(-.5,.4,.9),ang=35);cs=[(.10,.17,.025),(.16,.23,.03),(.24,.29,.05),(.07,.11,.02),(.20,.17,.05)];P=[]

@@ -41,7 +41,7 @@ function bodyGeometry() {
 /** Paint and matching bump map, seen from above: stripes, shut lines, vents, rivets, fine scratches and road dust. */
 function paint() {
   const W = 2048, H = 2048, mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; }, a = mk(), b = mk(), g = a.getContext('2d'), h = b.getContext('2d'), X = x => (x + .5) * W, Z = z => (.5 - z / 1.74) * H, R = Math.random;
-  g.fillStyle = '#0b52cc'; g.fillRect(0, 0, W, H); h.fillStyle = '#808080'; h.fillRect(0, 0, W, H);
+  g.fillStyle = '#0049c0'; g.fillRect(0, 0, W, H); h.fillStyle = '#808080'; h.fillRect(0, 0, W, H);
   for (const s of [-1, 1]) { const l = Math.min(X(s * .05), X(s * .165)), w = W * .115; g.fillStyle = '#fbfbf6'; g.fillRect(l, 0, w, H); g.fillStyle = '#fbfbf6'; for (const q of [l - 14, l + w + 8]) g.fillRect(q, 0, 6, H); }
   const line = f => { h.strokeStyle = '#1c1c1c'; h.lineWidth = 7; h.beginPath(); f(h); h.stroke(); g.strokeStyle = 'rgba(4,10,30,.85)'; g.lineWidth = 4; g.beginPath(); f(g); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = 1.5; g.save(); g.translate(3, 3); g.beginPath(); f(g); g.stroke(); g.restore(); };
   const box = (x0, z0, x1, z1, r) => line(c => c.roundRect(X(x0), Z(z1), X(x1) - X(x0), Z(z0) - Z(z1), r));
@@ -172,9 +172,9 @@ export class Tracks {
     for (const [k, s] of [['position', 3], ['uv', 2], ['aA', 1]]) this.g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * s), s).setUsage(THREE.DynamicDrawUsage));
     const id = []; for (let i = 0; i < this.N - 1; i++) for (const o of [0, 2]) { const a = i * 4 + o; id.push(a, a + 1, a + 4, a + 4, a + 1, a + 5); } this.g.setIndex(id);
     const c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 64, 64);
-    x.fillStyle = '#a8a8a8'; x.fillRect(5, 0, 54, 64); x.strokeStyle = '#fff'; x.lineWidth = 9; for (let i = -1; i < 3; i++) { x.beginPath(); x.moveTo(3, i * 32 + 22); x.lineTo(28, i * 32 + 6); x.stroke(); x.beginPath(); x.moveTo(61, i * 32 + 38); x.lineTo(36, i * 32 + 22); x.stroke(); }
+    x.fillStyle = '#c4c4c4'; x.fillRect(5, 0, 54, 64); x.strokeStyle = '#fff'; x.lineWidth = 9; for (let i = -1; i < 3; i++) { x.beginPath(); x.moveTo(3, i * 32 + 22); x.lineTo(28, i * 32 + 6); x.stroke(); x.beginPath(); x.moveTo(61, i * 32 + 38); x.lineTo(36, i * 32 + 22); x.stroke(); }
     const t = new THREE.CanvasTexture(c); t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
-    this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { t: { value: t }, col: { value: new THREE.Color(.05, .02, .008) } },
+    this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { t: { value: t }, col: { value: new THREE.Color(.045, .016, .007) } },
       vertexShader: 'attribute float aA; varying vec2 u; varying float a; void main(){ u=uv; a=aA; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
       fragmentShader: 'uniform sampler2D t; uniform vec3 col; varying vec2 u; varying float a; void main(){ float k=texture2D(t,u).r; gl_FragColor=vec4(col, a*k*smoothstep(0.,.1,u.x)*smoothstep(1.,.9,u.x)); }' });
     this.mesh = new THREE.Mesh(this.g, this.m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 2; scene.add(this.mesh); this.reset();
