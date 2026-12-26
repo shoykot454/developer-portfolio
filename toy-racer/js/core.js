@@ -38,7 +38,7 @@ export async function loadTextures(onProgress) {
 
 // ------------------------------------------------------------ materials
 // Shared uniforms: leaf-shaped sunlight ("gobo"), wind and time.
-export const U = { uGobo: { value: null }, uGoboK: { value: 1 }, uTime: { value: 0 }, uMoss: { value: null }, uSun: { value: new THREE.Vector3(.5, .8, -.3) } };
+export const U = { uGobo: { value: null }, uGoboK: { value: 1 }, uTime: { value: 0 }, uMoss: { value: null }, uMir: { value: null }, uMirM: { value: new THREE.Matrix4() }, uMirK: { value: 0 }, uSun: { value: new THREE.Vector3(.5, .8, -.3) } };
 
 const LIGHT_CHUNK = THREE.ShaderChunk.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );',
@@ -61,7 +61,7 @@ export function patch(m, { sway = 0, flow = 0, trans = 0, fadeNear = 0, moss = 0
       .replace('#include <lights_fragment_begin>',
         'vec3 gWP = cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition; float sunDapple = dapple(gWP);' + (cover ? ' sunDapple *= .12 + 1.05*smoothstep(.18,.62, texture2D(uGobo, gWP.zy*.13+gWP.x*.09).r);' : '') + '\n' + LIGHT_CHUNK);
     if (trans) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>',
-      `#include <emissivemap_fragment>\n{ vec3 wp0 = cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition; totalEmissiveRadiance += pow(diffuseColor.rgb, vec3(.8)) * vec3(1.22,1.16,.36) * ${trans.toFixed(2)} * (.22 + 1.5*pow(dapple(wp0*vec3(1.6,.55,1.6)), 1.6)); }`);
+      `#include <emissivemap_fragment>\n{ vec3 wp0 = cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition; totalEmissiveRadiance += pow(diffuseColor.rgb, vec3(.8)) * vec3(1.22,1.16,.36) * ${trans.toFixed(2)} * (.14 + 2.1*pow(dapple(wp0*vec3(1.6,.55,1.6)), 1.6)); }`);
     if (fadeNear) s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>',
       `if (vViewPosition.z < ${fadeNear.toFixed(1)} && fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.99,78.23)))*43758.5) > vViewPosition.z/${fadeNear.toFixed(1)}) discard;\n#include <alphatest_fragment>`);
     // close up, a second finer copy of the picture adds grain that the big one cannot hold
@@ -89,9 +89,12 @@ export function patch(m, { sway = 0, flow = 0, trans = 0, fadeNear = 0, moss = 0
          float k = smoothstep(.45,.74, n1*.55 + n2*.80 + up*.18 + low*.10 - .22) * ${moss.toFixed(2)};
          diffuseColor.rgb *= mix(1., .62, low*${wet.toFixed(2)}); roughnessFactor *= mix(1., .55, low*${wet.toFixed(2)});
          diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uMoss, mp.xz*.42+mp.yy*.3).rgb*1.05, k); roughnessFactor = mix(roughnessFactor, .95, k); }`);
-    if (flow) s.fragmentShader = s.fragmentShader.replace('float dapple(', `vec2 rings(vec2 p){ vec2 o=vec2(0.); for(int i=0;i<2;i++){ p=p*1.37+7.3; vec2 c=floor(p), f=fract(p)-.5; vec2 r=fract(sin(vec2(dot(c,vec2(127.1,311.7)),dot(c,vec2(269.5,183.3))))*43758.5); float t=fract(uTime*(.8+r.x*.5)+r.y); vec2 q=f-(r-.5)*.4; float d=length(q)+1e-4; o+=q/d*sin((d-t*.42)*62.)*smoothstep(.09,0.,abs(d-t*.42))*(1.-t); } return o; }
+    if (flow) s.fragmentShader = s.fragmentShader.replace('float dapple(', `uniform sampler2D uMir; uniform mat4 uMirM; uniform float uMirK;
+vec2 rings(vec2 p){ vec2 o=vec2(0.); for(int i=0;i<2;i++){ p=p*1.37+7.3; vec2 c=floor(p), f=fract(p)-.5; vec2 r=fract(sin(vec2(dot(c,vec2(127.1,311.7)),dot(c,vec2(269.5,183.3))))*43758.5); float t=fract(uTime*(.8+r.x*.5)+r.y); vec2 q=f-(r-.5)*.4; float d=length(q)+1e-4; o+=q/d*sin((d-t*.42)*62.)*smoothstep(.09,0.,abs(d-t*.42))*(1.-t); } return o; }
 float dapple(`)
-      .replace('#include <opaque_fragment>', `{ float fr = pow(1. - saturate(dot(normalize(vViewPosition), normal)), 3.); diffuseColor.a = mix(diffuseColor.a, .96, fr); }\n#include <opaque_fragment>`)
+      .replace('#include <opaque_fragment>', `{ float fr = pow(1. - saturate(dot(normalize(vViewPosition), normal)), 3.); diffuseColor.a = mix(diffuseColor.a, .96, fr);
+       if (uMirK > 0.) { vec3 wN = (vec4(normal,0.)*viewMatrix).xyz; vec4 mq = uMirM * vec4(rp, 1.); float k = (.20 + .78*fr)*uMirK, sp = min(1., 6./vViewPosition.z); vec2 mu = mq.xy/mq.w + wN.xz*vec2(.16,.30)*sp;
+         vec3 mr = texture2D(uMir, mu).rgb*.6 + texture2D(uMir, mu + wN.zx*.05*sp).rgb*.4; outgoingLight = mix(outgoingLight, mr*1.15, k); diffuseColor.a = max(diffuseColor.a, k); } }\n#include <opaque_fragment>`)
       .replace('#include <normal_fragment_maps>',
       `vec3 w1 = texture2D(normalMap, vNormalMapUv + vec2(.02,${flow.toFixed(2)})*uTime).xyz*2.-1.;
        vec3 w2 = texture2D(normalMap, vNormalMapUv*1.73 + vec2(-.05,${(flow * .6).toFixed(2)})*uTime+.4).xyz*2.-1.;
@@ -129,9 +132,9 @@ export function buildMaterials() {
   const S = (key, o = {}, p) => patch(new THREE.MeshStandardMaterial({ map: TEX[key], normalMap: TEX[key + '_n'], roughness: .75, ...o }), p);
   const N = v => new THREE.Vector2(v, v);
   const wood = (color, k, o = {}, p) => patch(new THREE.MeshStandardMaterial({ map: TEX.wood, normalMap: TEX.wood_n, roughnessMap: TEX.wood_r, color, roughness: k, vertexColors: true, normalScale: N(.8), ...o }), { det: 4.3, dk: .75, ...p });
-  MAT.wood = wood(0xf2c4ac, .95, {}, { dk: .4 }); MAT.wood2 = wood(0xf2c2a4, .9, {}, { dk: .4 }); MAT.crate = wood(0xd2bfae, 1.15, { normalScale: N(1.1) });
+  MAT.wood = wood(0xf0c6b0, .95, {}, { dk: .4 }); MAT.wood2 = wood(0xf0c4aa, .9, {}, { dk: .4 }); MAT.crate = wood(0xd2bfae, 1.15, { normalScale: N(1.1) });
   MAT.woodwet = wood(0x8b7d72, .42, { normalScale: N(.9) });
-  MAT.soil = S('soil', { roughness: 1, normalScale: N(.8), color: new THREE.Color(1.12, 1.02, .95) }, { det: 3.7, dk: .22 });
+  MAT.soil = S('soil', { roughness: 1, normalScale: N(1.35), color: new THREE.Color(1.12, 1.02, .95) }, { det: 3.7, dk: .22 });
   MAT.clod = S('soil', { roughness: 1, normalScale: N(.8), vertexColors: true, color: new THREE.Color(1.75, 1.6, 1.5), envMapIntensity: .4 }, { tri: .3 });
   MAT.pebbles = S('pebbles', { roughness: .34, normalScale: N(1.1) }, { det: 3.1, dk: .5 });
   MAT.stone = S('stone', { color: 0xe4ebf2, roughness: .5, normalScale: N(1.25), vertexColors: true }, { moss: 1, wet: .8, tri: .27, det: 4.1 });
@@ -239,8 +242,17 @@ export class Stage {
   }
   setLite(v) { this.lite = QUALITY.lite = v; this.level = 0; this.was = 0; this.lock = false; this.ms = []; this.resize(); }
   pass(m, out) { this.q.material = m; this.r.setRenderTarget(out); this.r.render(this.qs, this.qc); }
+  /** Draws the scene upside down below the water level, for the wet mirror of banks, sky and car. `plane` is the water height, or null for dry worlds. */
+  mirror() {
+    const y = this.plane, on = y != null && !this.lite && this.level < 2, r = this.r; U.uMirK.value = on ? 1 : 0; if (!on) return; if (isTouch && (this.odd = !this.odd) && this.mir) return;
+    const w = Math.ceil(this.rt.width * .4), h = Math.ceil(this.rt.height * .4); if (this.mir?.width !== w || this.mir.height !== h) { this.mir?.dispose(); this.mir = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }); this.mc ??= new THREE.PerspectiveCamera(); }
+    const c = this.cam, m = this.mc, V = THREE.Vector3; c.updateMatrixWorld(); const flip = v => (v.y = 2 * y - v.y, v), at = flip(new V(0, 0, -1).applyMatrix4(c.matrixWorld)), up = new V(0, 1, 0).applyQuaternion(c.quaternion); up.y *= -1; m.position.copy(flip(c.position.clone())); m.up.copy(up.negate()); m.lookAt(at); m.far = c.far; m.updateMatrixWorld(); m.projectionMatrix.copy(c.projectionMatrix);
+    U.uMirM.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(m.projectionMatrix).multiply(m.matrixWorldInverse);
+    const p = new THREE.Plane(new V(0, 1, 0), -y).applyMatrix4(m.matrixWorldInverse), k = new THREE.Vector4(p.normal.x, p.normal.y, p.normal.z, p.constant), e = m.projectionMatrix.elements, q = new THREE.Vector4((Math.sign(k.x) + e[8]) / e[0], (Math.sign(k.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); k.multiplyScalar(2 / k.dot(q)); e[2] = k.x; e[6] = k.y; e[10] = k.z + 1; e[14] = k.w; m.projectionMatrixInverse.copy(m.projectionMatrix).invert(); // cut off what is under water
+    const hid = [MAT.water, MAT.water2, MAT.pebbles, MAT.cobble].filter(x => x?.visible); for (const x of hid) x.visible = false; r.shadowMap.autoUpdate = false; U.uMir.value = null; U.uMirK.value = 0; r.setRenderTarget(this.mir); r.clear(); r.render(this.scene, m); r.shadowMap.autoUpdate = true; U.uMir.value = this.mir.texture; U.uMirK.value = 1; for (const x of hid) x.visible = true;
+  }
   render() {
-    const r = this.r, u = this.mOut.uniforms;
+    this.mirror(); const r = this.r, u = this.mOut.uniforms;
     r.setRenderTarget(this.rt); r.render(this.scene, this.cam);
     u.px.value.set(1 / this.rt.width, 1 / this.rt.height); u.aoK.value = this.ao ? 1 : 0; u.ao.value = this.a2.texture;
     if (this.ao) {

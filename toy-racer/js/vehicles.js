@@ -6,10 +6,10 @@ const PI = Math.PI, V2 = THREE.Vector2;
 
 /** What the garage sells. `perk` values are read in main.js. */
 export const CARS = [
-  { id: 'buggy', name: 'নীল বাগি', price: 0, text: 'সব রাস্তায় সমান চলে', perk: {}, snd: { g: 1, f: 1 } },
-  { id: 'rickshaw', name: 'রিকশা', price: 60, text: 'দূরের তারাও টেনে নেয়', perk: { magnet: 1.9 }, snd: { g: .12, f: 1.5, bell: 1 } },
-  { id: 'cng', name: 'সিএনজি', price: 150, text: 'অন্যদের চেয়ে দ্রুত ঘোরে', perk: { turn: 1.3 }, snd: { g: 1.05, f: 1.45 } },
-  { id: 'truck', name: 'রঙিন ট্রাক', price: 300, text: 'একটা বাড়তি জীবন পাবে', perk: { lives: 1 }, snd: { g: 1.5, f: .58 } },
+  { id: 'buggy', name: 'Blue buggy', price: 0, text: 'Steady on every road', perk: {}, snd: { g: 1, f: 1 } },
+  { id: 'rickshaw', name: 'Rickshaw', price: 60, text: 'Pulls in stars from further away', perk: { magnet: 1.9 }, snd: { g: .12, f: 1.5, bell: 1 } },
+  { id: 'cng', name: 'CNG', price: 150, text: 'Turns faster than the others', perk: { turn: 1.3 }, snd: { g: 1.05, f: 1.45 } },
+  { id: 'truck', name: 'Painted truck', price: 300, text: 'Gives you one extra life', perk: { lives: 1 }, snd: { g: 1.5, f: .58 } },
 ];
 
 export function rbox(w, h, d, r, s = 6) { // box with rounded edges
@@ -20,7 +20,7 @@ export function rbox(w, h, d, r, s = 6) { // box with rounded edges
   } return g;
 }
 // ------------------------------------------------------------ hand-painted panels
-const FONT = '"Baloo Da 2","Noto Sans Bengali",sans-serif';
+const FONT = '"Baloo 2",sans-serif';
 function art(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.lineJoin = g.lineCap = 'round'; draw(g, w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 function flower(g, x, y, r, a, b, n = 8) {
   for (const [k, c] of [[1, '#fff6df'], [.88, a], [.6, b]]) { g.fillStyle = c; for (let i = 0; i < n; i++) { g.save(); g.translate(x, y); g.rotate(i / n * PI * 2 + (k < .7 ? .3 : 0)); g.beginPath(); g.ellipse(0, -r * .58 * k, r * .27 * k, r * .45 * k, 0, 0, 7); g.fill(); g.restore(); } }
@@ -35,17 +35,17 @@ function peacock(g, x, y, s, f) {
   g.strokeStyle = '#e9c21c'; g.lineWidth = 2; for (const a of [-2, -1.6, -1.200]) { g.beginPath(); g.moveTo(52, -70); g.lineTo(52 + Math.cos(a) * 17, -70 + Math.sin(a) * 17); g.stroke(); } g.lineWidth = 3; for (const k of [-8, 8]) { g.beginPath(); g.moveTo(k, 24); g.lineTo(k + 3, 46); g.stroke(); } g.restore();
 }
 function border(g, w, h, a, b, t) { g.fillStyle = a; g.fillRect(0, 0, w, t); g.fillRect(0, h - t, w, t); g.fillRect(0, 0, t, h); g.fillRect(w - t, 0, t, h); g.fillStyle = b; const D = (x, y) => { g.beginPath(); g.moveTo(x, y - t * .34); g.lineTo(x + t * .34, y); g.lineTo(x, y + t * .34); g.lineTo(x - t * .34, y); g.fill(); }; const nx = Math.round(w / t), ny = Math.round(h / t); for (let i = 0; i < nx; i++) { D((i + .5) * w / nx, t / 2); D((i + .5) * w / nx, h - t / 2); } for (let i = 1; i < ny - 1; i++) { D(t / 2, (i + .5) * h / ny); D(w - t / 2, (i + .5) * h / ny); } g.strokeStyle = '#fff6df'; g.lineWidth = t * .1; g.strokeRect(t, t, w - 2 * t, h - 2 * t); }
-function text(g, s, x, y, size, fill, line, lw = size * .16) { g.font = `800 ${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; if (line) { g.strokeStyle = line; g.lineWidth = lw; g.strokeText(s, x, y); } g.fillStyle = fill; g.fillText(s, x, y); }
+function text(g, s, x, y, size, fill, line, lw = size * .16, max = g.canvas.width * .84) { g.font = `800 ${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; const room = max / g.measureText(s).width; if (room < 1) { g.font = `800 ${size * room}px ${FONT}`; lw *= room; } if (line) { g.strokeStyle = line; g.lineWidth = lw; g.strokeText(s, x, y); } g.fillStyle = fill; g.fillText(s, x, y); }
 function worn(g, w, h, n = 260) { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${Math.random() < .5 ? '60,40,24' : '235,225,205'},${(Math.random() * .16).toFixed(3)})`; g.beginPath(); g.ellipse(Math.random() * w, h - Math.random() ** 2 * h, 1 + Math.random() * 7, .6 + Math.random() * 1.8, 0, 0, 7); g.fill(); } }
 
 const ART = {
-  back: () => art(1024, 560, (g, w, h) => { const k = g.createLinearGradient(0, 0, 0, h); k.addColorStop(0, '#29b6d8'); k.addColorStop(.62, '#9fe0d2'); k.addColorStop(1, '#2f9a4a'); g.fillStyle = k; g.fillRect(0, 0, w, h); border(g, w, h, '#c4122a', '#ffd21f', 44); peacock(g, 250, 330, 1.32, 1); peacock(g, w - 250, 330, 1.32, -1); for (const s of [-1, 1]) for (let i = 0; i < 3; i++) leafy(g, w / 2, 330, 105 - i * 12, s < 0 ? PI + i * .5 - .5 : -i * .5 + .5); flower(g, w / 2, 315, 88, '#f0307a', '#ffa3c4', 10); text(g, 'মায়ের দোয়া', w / 2, h - 96, 92, '#ffe04a', '#a00f22'); for (const s of [-1, 1]) flower(g, w / 2 + s * 400, h - 96, 40, '#ff7a1a', '#ffe04a'); worn(g, w, h); }),
+  back: () => art(1024, 560, (g, w, h) => { const k = g.createLinearGradient(0, 0, 0, h); k.addColorStop(0, '#29b6d8'); k.addColorStop(.62, '#9fe0d2'); k.addColorStop(1, '#2f9a4a'); g.fillStyle = k; g.fillRect(0, 0, w, h); border(g, w, h, '#c4122a', '#ffd21f', 44); peacock(g, 250, 330, 1.32, 1); peacock(g, w - 250, 330, 1.32, -1); for (const s of [-1, 1]) for (let i = 0; i < 3; i++) leafy(g, w / 2, 330, 105 - i * 12, s < 0 ? PI + i * .5 - .5 : -i * .5 + .5); flower(g, w / 2, 315, 88, '#f0307a', '#ffa3c4', 10); text(g, 'MOTHER’S BLESSING', w / 2, h - 96, 92, '#ffe04a', '#a00f22'); for (const s of [-1, 1]) flower(g, w / 2 + s * 400, h - 96, 40, '#ff7a1a', '#ffe04a'); worn(g, w, h); }),
   hood: () => art(1024, 1024, (g, w, h) => {
     const C = ['#d81f3a', '#f7b500', '#0f8f58', '#1b56c8', '#e0418c']; const n = 8; for (let i = 0; i < n; i++) { const y = i * h / n, H = h / n; g.fillStyle = C[i % 5]; g.fillRect(0, y, w, H + 1); g.fillStyle = C[(i + 2) % 5]; for (let x = 0; x < 14; x++) { g.beginPath(); g.moveTo(x * w / 14, y); g.lineTo((x + .5) * w / 14, y + H * .24); g.lineTo((x + 1) * w / 14, y); g.fill(); } for (let x = 0; x < 7; x++) (i % 2 ? flower(g, (x + .5) * w / 7, y + H * .62, H * .34, '#fff6df', C[(i + 3) % 5]) : (g.save(), g.translate((x + .5) * w / 7, y + H * .62), g.rotate(PI / 4), g.fillStyle = '#fff6df', g.fillRect(-H * .23, -H * .23, H * .46, H * .46), g.fillStyle = C[(i + 1) % 5], g.fillRect(-H * .15, -H * .15, H * .3, H * .3), g.restore())); g.fillStyle = '#ffe9a8'; g.fillRect(0, y - 3, w, 6); } worn(g, w, h, 500); }),
   tub: () => art(512, 256, (g, w, h) => { g.fillStyle = '#c4122a'; g.fillRect(0, 0, w, h); border(g, w, h, '#0f8f58', '#ffd21f', 26); for (let i = 0; i < 3; i++) { const x = (i + .5) * w / 3; leafy(g, x, h / 2, 74, .5); leafy(g, x, h / 2, 74, PI - .5); flower(g, x, h / 2, 60, i % 2 ? '#ffe04a' : '#ff9ac0', '#fff'); } worn(g, w, h, 120); }),
   side: () => art(1024, 420, (g, w, h) => { g.fillStyle = '#f2b400'; g.fillRect(0, 0, w, h); border(g, w, h, '#c4122a', '#fff6df', 40); const n = 4, W = (w - 80) / n; for (let i = 0; i < n; i++) { const x = 40 + W * i; g.fillStyle = ['#1b56c8', '#0f8f58', '#1b56c8', '#0f8f58'][i]; g.fillRect(x + 8, 52, W - 16, h - 104); g.strokeStyle = '#fff6df'; g.lineWidth = 5; g.strokeRect(x + 18, 62, W - 36, h - 124); for (let k = 0; k < 4; k++) leafy(g, x + W / 2, h / 2, 96, k * PI / 2 + PI / 4, '#5cc24a'); flower(g, x + W / 2, h / 2, 76, i % 2 ? '#ff7a1a' : '#f0307a', '#ffe04a', 9); } worn(g, w, h, 320); }),
-  gate: () => art(1024, 600, (g, w, h) => { g.fillStyle = '#1b56c8'; g.fillRect(0, 0, w, h); border(g, w, h, '#c4122a', '#ffd21f', 44); g.fillStyle = '#f2b400'; g.fillRect(44, 214, w - 88, 176); text(g, 'সবুজ বাংলা পরিবহন', w / 2, 132, 92, '#fff', '#8e0d1e'); text(g, 'সমগ্র বাংলাদেশ', w / 2, 306, 116, '#c4122a', '#fff6df'); text(g, '৫ টন', w / 2, 478, 92, '#ffe04a', '#0b2a86'); for (const s of [-1, 1]) flower(g, w / 2 + s * 330, 478, 62, '#f0307a', '#ffe04a', 10); worn(g, w, h, 420); }),
-  crown: () => art(1024, 256, (g, w, h) => { g.fillStyle = '#c4122a'; g.fillRect(0, 0, w, h); border(g, w, h, '#0f8f58', '#ffd21f', 28); text(g, 'মায়ের দোয়া', w / 2, h / 2 + 6, 118, '#ffe04a', '#5e0712'); for (const s of [-1, 1]) flower(g, w / 2 + s * 390, h / 2, 74, '#ff9ac0', '#fff', 9); }),
+  gate: () => art(1024, 600, (g, w, h) => { g.fillStyle = '#1b56c8'; g.fillRect(0, 0, w, h); border(g, w, h, '#c4122a', '#ffd21f', 44); g.fillStyle = '#f2b400'; g.fillRect(44, 214, w - 88, 176); text(g, 'GREEN BANGLA', w / 2, 132, 92, '#fff', '#8e0d1e'); text(g, 'BANGLADESH', w / 2, 306, 116, '#c4122a', '#fff6df'); text(g, '5 TON', w / 2, 478, 92, '#ffe04a', '#0b2a86'); for (const s of [-1, 1]) flower(g, w / 2 + s * 330, 478, 62, '#f0307a', '#ffe04a', 10); worn(g, w, h, 420); }),
+  crown: () => art(1024, 256, (g, w, h) => { g.fillStyle = '#c4122a'; g.fillRect(0, 0, w, h); border(g, w, h, '#0f8f58', '#ffd21f', 28); text(g, 'MOTHER’S BLESSING', w / 2, h / 2 + 6, 118, '#ffe04a', '#5e0712'); for (const s of [-1, 1]) flower(g, w / 2 + s * 390, h / 2, 74, '#ff9ac0', '#fff', 9); }),
   plate: s => art(512, 200, (g, w, h) => { g.fillStyle = '#f4f3ec'; g.fillRect(0, 0, w, h); g.strokeStyle = '#1a1a1a'; g.lineWidth = 8; g.strokeRect(10, 10, w - 20, h - 20); text(g, s[0], w / 2, 64, 62, '#15241a'); text(g, s[1], w / 2, 138, 76, '#15241a'); worn(g, w, h, 60); }),
   flap: s => art(256, 256, (g, w, h) => { g.fillStyle = '#141416'; g.fillRect(0, 0, w, h); text(g, s, w / 2, h / 2, 76, '#f4f3ec'); }),
 };
@@ -71,7 +71,7 @@ function rickshaw({ M, P, A, tube, cyl, sph, bake, add }) {
     for (let i = 0; i < 17; i++) { const a = 2.32, x = -.37 + i * .74 / 16; A([M.red, gold, blue][i % 3], new THREE.ConeGeometry(.02, .07, 6), x, .86 + Math.sin(a) * .47 - .035, .42 + Math.cos(a) * .475); } }
   // mudguards
   for (const s of [-1, 1]) A(M.red, new THREE.CylinderGeometry(.33, .33, .1, 26, 1, true, PI * .02, PI * .72).rotateZ(PI / 2), s * .43, .3, .5, 0, 0, 0); M.red.side = THREE.DoubleSide;
-  A(M.rlamp, cyl(.03, .03, .02), -.3, .345, .81, PI / 2); A(M.rlamp, cyl(.03, .03, .02), .3, .345, .81, PI / 2); { const f = P({ map: ART.flap('ধীরে'), roughness: .8 }); A(f, new THREE.PlaneGeometry(.16, .12), 0, .30, .815); }
+  A(M.rlamp, cyl(.03, .03, .02), -.3, .345, .81, PI / 2); A(M.rlamp, cyl(.03, .03, .02), .3, .345, .81, PI / 2); { const f = P({ map: ART.flap('SLOW'), roughness: .8 }); A(f, new THREE.PlaneGeometry(.16, .12), 0, .30, .815); }
   const steer = new THREE.Group(), L = new Map(), S = (m, g, ...t) => add(L, m, g, ...t); // everything that turns with the handlebar, relative to the steering head
   for (const s of [-1, 1]) { S(M.chrome, tube([[s * .045, .0, 0], [s * .045, -.18, -.06], [s * .045, -.39, -.17]], .014)); S(M.black, cyl(.018, .018, .1, 12), s * .245, .155, .115, 1.35, 0, 0); for (let i = 0; i < 4; i++) S([M.red, gold, M.lime, M.teal][i], tube([[s * .25, .13, .15], [s * (.27 + i * .012), .05, .19], [s * (.28 + i * .016), -.05, .2 + i * .012]], .004)); }
   S(M.chrome, cyl(.022, .022, .16), 0, .06, .01, .2); S(M.chrome, tube([[-.245, .155, .15], [-.23, .165, .02], [0, .13, -.02], [.23, .165, .02], [.245, .155, .15]], .011)); S(M.chrome, new THREE.SphereGeometry(.036, 16, 8, 0, 7, 0, PI / 2), .1, .15, -.01); S(M.chrome, cyl(.045, .03, .05), 0, .03, -.06, PI / 2); S(M.white, sph(.04), 0, .03, -.082, 0, 0, 0, 1, 1, .4);
@@ -90,7 +90,7 @@ function spokeWheel({ M, P, bake, add, cyl }) {
 
 // ------------------------------------------------------------ CNG auto-rickshaw
 function cng({ M, P, A, tube, cyl, sph }) {
-  const green = P({ side: THREE.DoubleSide, color: 0x0a7a3c, roughness: .34, clearcoat: 1, clearcoatRoughness: .1 }), roof = P({ color: 0x0c3f26, roughness: .75 }), glass = P({ color: 0x9fc4c0, roughness: .04, transparent: true, opacity: .22, clearcoat: 1, depthWrite: false }), dark = P({ color: 0x0d1412, roughness: .15, clearcoat: 1 }), yellow = P({ color: 0xf2b400, roughness: .4 }), plate = P({ map: ART.plate(['ঢাকা মেট্রো-থ', '১৪-০৭২৬']), roughness: .5 });
+  const green = P({ side: THREE.DoubleSide, color: 0x0a7a3c, roughness: .34, clearcoat: 1, clearcoatRoughness: .1 }), roof = P({ color: 0x0c3f26, roughness: .75 }), glass = P({ color: 0x9fc4c0, roughness: .04, transparent: true, opacity: .22, clearcoat: 1, depthWrite: false }), dark = P({ color: 0x0d1412, roughness: .15, clearcoat: 1 }), yellow = P({ color: 0xf2b400, roughness: .4 }), plate = P({ map: ART.plate(['DHAKA METRO-TH', '14-0726']), roughness: .5 });
   const word = (s, c) => P({ map: art(1024, 200, (g, w, h) => { g.fillStyle = c; g.fillRect(0, 0, w, h); text(g, s, w / 2, h / 2 + 6, 120, '#ffe04a'); }), roughness: .4, clearcoat: .6 });
   A(M.black, new THREE.BoxGeometry(.66, .1, 1.2), 0, .2, .1);
   A(green, rbox(.88, .3, .62, .06), 0, .38, .50); A(green, rbox(.88, .5, .12, .05), 0, .64, .765); A(green, rbox(.86, .06, .8, .025), 0, .25, -.1); // tub, back, floor
@@ -108,7 +108,7 @@ function cng({ M, P, A, tube, cyl, sph }) {
     A(M.rlamp, rbox(.09, .06, .03, .012), s * .355, .52, .83); A(M.amber, rbox(.09, .035, .03, .012), s * .355, .46, .83); }
   // tail: window, vents, number plate, words
   A(dark, rbox(.5, .15, .02, .009), 0, .98, .765, 0, 0, 0); A(green, rbox(.84, .24, .05, .02), 0, .99, .745); for (let i = 0; i < 5; i++) A(M.black, new THREE.BoxGeometry(.36, .012, .012), 0, .31 + i * .026, .812);
-  A(plate, new THREE.PlaneGeometry(.26, .1), 0, .50, .829); A(word('আস্তে চলুন', '#0a7a3c'), new THREE.PlaneGeometry(.62, .12), 0, .69, .8275); A(M.chrome, tube([[-.42, .27, .80], [-.38, .245, .87], [.38, .245, .87], [.42, .27, .80]], .017)); A(word('ভাড়ায় চালিত', '#0a7a3c'), new THREE.PlaneGeometry(.36, .07), 0, .66, -.783, .16, PI);
+  A(plate, new THREE.PlaneGeometry(.26, .1), 0, .50, .829); A(word('DRIVE SLOWLY', '#0a7a3c'), new THREE.PlaneGeometry(.62, .12), 0, .69, .8275); A(M.chrome, tube([[-.42, .27, .80], [-.38, .245, .87], [.38, .245, .87], [.42, .27, .80]], .017)); A(word('FOR HIRE', '#0a7a3c'), new THREE.PlaneGeometry(.36, .07), 0, .66, -.783, .16, PI);
   A(M.white, cyl(.024, .024, .1), .27, .19, .86, PI / 2); A(M.black, cyl(.017, .017, .012), .27, .19, .912, PI / 2);
   // seats and handlebar
   A(M.black, rbox(.3, .08, .24, .035), 0, .42, -.18); A(M.red, rbox(.74, .1, .28, .04), 0, .56, .50); A(M.red, rbox(.74, .3, .08, .035), 0, .74, .67); A(M.black, cyl(.02, .02, .34), 0, .56, -.49, .3); A(M.black, tube([[-.2, .72, -.40], [-.1, .73, -.45], [.1, .73, -.45], [.2, .72, -.40]], .014));
@@ -117,7 +117,7 @@ function cng({ M, P, A, tube, cyl, sph }) {
 
 // ------------------------------------------------------------ painted truck
 function truck({ M, P, A, tube, cyl, sph }) {
-  const pic = t => P({ map: t, roughness: .4, clearcoat: .6 }), yel = P({ color: 0xf0a800, roughness: .34, clearcoat: 1 }), blue = P({ color: 0x1748b4, roughness: .34, clearcoat: 1 }), red = P({ side: THREE.DoubleSide, color: 0xc4122a, roughness: .34, clearcoat: 1 }), side = pic(ART.side()), gate = pic(ART.gate()), crown = pic(ART.crown()), plank = P({ color: 0x7a4a26, roughness: .8 }), glass = P({ color: 0x9fc4c0, roughness: .04, transparent: true, opacity: .2, clearcoat: 1, depthWrite: false }), flap = pic(ART.flap('হর্ন দিন')), plate = P({ map: ART.plate(['ঢাকা মেট্রো-ট', '১১-৫৫২৬']), roughness: .5 });
+  const pic = t => P({ map: t, roughness: .4, clearcoat: .6 }), yel = P({ color: 0xf0a800, roughness: .34, clearcoat: 1 }), blue = P({ color: 0x1748b4, roughness: .34, clearcoat: 1 }), red = P({ side: THREE.DoubleSide, color: 0xc4122a, roughness: .34, clearcoat: 1 }), side = pic(ART.side()), gate = pic(ART.gate()), crown = pic(ART.crown()), plank = P({ color: 0x7a4a26, roughness: .8 }), glass = P({ color: 0x9fc4c0, roughness: .04, transparent: true, opacity: .2, clearcoat: 1, depthWrite: false }), flap = pic(ART.flap('HORN')), plate = P({ map: ART.plate(['DHAKA METRO-TA', '11-5526']), roughness: .5 });
   for (const s of [-1, 1]) A(M.black, new THREE.BoxGeometry(.07, .09, 1.85), s * .2, .3, 0);
   // bonnet and cab
   { const g = rbox(.60, .34, .46, .1, 14), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i); p.setX(i, p.getX(i) * lerp(1.1, .9, .5 - z / .46)); p.setY(i, p.getY(i) + (p.getY(i) > 0 ? z * .16 : 0)); } g.computeVertexNormals(); A(yel, g, 0, .50, -.76); }

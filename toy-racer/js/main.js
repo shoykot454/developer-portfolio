@@ -7,7 +7,7 @@ import { CARS } from './vehicles.js';
 import { CHASERS, marker } from './chasers.js';
 import { Sound } from './audio.js';
 
-const $ = id => document.getElementById(id), bn = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
+const $ = id => document.getElementById(id), bn = String;
 import { Wheel, Tilt } from './steer.js';
 import { Settings } from './settings.js';
 const store = { get: k => { try { return +localStorage.getItem('toyrace.' + k) || 0; } catch { return 0; } }, set: (k, v) => { try { localStorage.setItem('toyrace.' + k, v); } catch { } } };
@@ -80,19 +80,19 @@ function step(dt, steer) {
 function setWorld(w) {
   G.world = w; worlds[w] ??= w ? new Creek(stage) : new Greenhouse(stage); if (W) stage.scene.remove(W.root); W = worlds[w]; stage.scene.add(W.root);
   const L = W.light, s = stage; s.scene.fog = W.fog; s.scene.environment = W.shot ?? W.env; s.scene.environmentIntensity = L.envI; s.sun.color.set(L.sun); s.sun.intensity = L.sunI; s.hemi.color.set(L.hemi[0]); s.hemi.groundColor.set(L.hemi[1]); s.hemi.intensity = L.hemiI; U.uGoboK.value = L.gobo; U.uSun.value.set(...L.dir).normalize();
-  s.mOut.uniforms.expo.value = L.expo; s.mOut.uniforms.sat.value = L.sat; s.mOut.uniforms.tint.value.set(...L.tint); rain.o.visible = !!w; snd.world(w);
+  s.mOut.uniforms.expo.value = L.expo; s.mOut.uniforms.sat.value = L.sat; s.mOut.uniforms.tint.value.set(...L.tint); rain.o.visible = !!w; s.plane = w ? W.waterY + .22 : null; snd.world(w);
 }
 function load(world, round) { G.round = round; setWorld(world); W.reset(); track.start(world, round, course(world, round)); place({ x: 0, d: 0, y: 0 }); mountDriver(); reflect(); camSnap = true; }
 function reflect() { // capture this world's own light once and use it for reflections and fill light
   const s = stage; if (!W.shot) { W.update(0); car.root.visible = false; s.scene.environment = W.env; W.shot = s.capture(new V3(0, W.light.eye ?? 2, -10)); car.root.visible = true; } s.scene.environment = W.shot;
 }
-function newGame() { snd.init(); G.max = 3 + (perk('lives') || 0); G.lives = G.max; G.stars = 0; G.base = 0; load(0, 0); go('play'); banner('গ্রিনহাউস'); hud(); }
+function newGame() { snd.init(); G.max = 3 + (perk('lives') || 0); G.lives = G.max; G.stars = 0; G.base = 0; load(0, 0); go('play'); banner('The greenhouse'); hud(); }
 const show = (id, on) => $(id).classList.toggle('on', on);
 function go(m) { G.mode = m; G.mt = 0; for (const s of ['title', 'over', 'pause', 'garage']) show(s, m === s); show('hud', m === 'play' || m === 'crash' || m === 'finish'); if (m !== 'play') $('banner').classList.remove('go'); }
 function banner(t) { const b = $('banner'); b.textContent = t; b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); }
 const score = () => G.base + Math.max(0, Math.floor(C.d));
 function hud() { $('stars').textContent = bn(G.stars); $('dist').textContent = bn(score()); $('lives').innerHTML = Array.from({ length: G.max || 3 }, (_, i) => `<i class="${i < G.lives ? '' : 'off'}"></i>`).join(''); }
-function gameOver() { const s = score(), rec = s > G.best; if (rec) { G.best = s; store.set('best', s); } $('oDist').textContent = bn(s); $('oStars').textContent = bn(G.stars); $('oBank').textContent = 'মোট জমা ' + bn(G.bank); $('oBest').textContent = rec ? 'নতুন রেকর্ড!' : 'সেরা: ' + bn(G.best) + ' মিটার'; go('over'); }
+function gameOver() { const s = score(), rec = s > G.best; if (rec) { G.best = s; store.set('best', s); } $('oDist').textContent = bn(s); $('oStars').textContent = bn(G.stars); $('oBank').textContent = `${bn(G.bank)} stars saved`; $('oBest').textContent = rec ? 'New record!' : 'Best: ' + bn(G.best) + ' m'; go('over'); }
 
 // ------------------------------------------------------------ crash tumble
 const wreck = { p: new V3(), v: new V3(), w: new V3(), q: new THREE.Quaternion() }, doll = { p: new V3(), v: new V3(), w: new V3(), q: new THREE.Quaternion() };
@@ -118,11 +118,11 @@ function handle(ev) {
   for (const e of ev) { const [k, a] = Array.isArray(e) ? e : [e];
     if (k === 'coin') { a.m.visible = false; if (G.mode === 'play') { earn(1); snd.coin(C.combo++); hud(); } for (let i = 0; i < 7; i++) fx.emit(a.x, a.y, -a.d, rr(-2, 2), rr(0, 3), -C.v * .7 + rr(-2, 2), rr(.05, .11), .4, [1, .8, .25], 1, .6, 4); }
     else if (k === 'land') { snd.land(a); cam.shake = Math.max(cam.shake, a * .16); dust(8); } else if (k === 'jump') snd.jump(); else if (k === 'leaf') { snd.leaf(); for (let i = 0; i < 9; i++) fx.emit(C.x + rr(-.5, .5), C.y + .4, -C.d - .4, rr(-2, 2), rr(1, 3.5), -C.v * .5, rr(.05, .13), .7, [.3, .62, .1], 1, 0, 7); }
-    else if (k === 'chase') { CH.wait = .7; snd.voice(CHASERS[CH.kind].id, 1); if (G.mode === 'play') banner(CHASERS[CH.kind].name + ' আসছে! লাল গোল দেখলে সরে যাও'); }
+    else if (k === 'chase') { CH.wait = .7; snd.voice(CHASERS[CH.kind].id, 1); if (G.mode === 'play') banner(CHASERS[CH.kind].name + ' is coming! Dodge the red circle'); }
     else if (k === 'aim') snd.voice(CHASERS[CH.kind].id, 0);
-    else if (k === 'dodge') { snd.strike(CHASERS[CH.kind].id); snd.dodge(); cam.shake = .14; thump(); if (G.mode === 'play') { earn(2); banner('ফাঁকি! +২'); } }
-    else if (k === 'caught') { snd.strike(CHASERS[CH.kind].id); snd.bump(); cam.shake = .3; thump(); if (G.mode === 'play' && CH.warn > 5.9) banner('সাবধান! আরেকবার লাগলেই ধরা'); }
-    else if (k === 'safe') { snd.win(); if (G.mode === 'play') { earn(5); banner('বেঁচে গেছো! +৫'); } }
+    else if (k === 'dodge') { snd.strike(CHASERS[CH.kind].id); snd.dodge(); cam.shake = .14; thump(); if (G.mode === 'play') { earn(2); banner('Dodged! +2'); } }
+    else if (k === 'caught') { snd.strike(CHASERS[CH.kind].id); snd.bump(); cam.shake = .3; thump(); if (G.mode === 'play' && CH.warn > 5.9) banner('Careful! One more hit and you’re caught'); }
+    else if (k === 'safe') { snd.win(); if (G.mode === 'play') { earn(5); banner('You got away! +5'); } }
     else if (k === 'rail') { snd.bump(); cam.shake = Math.max(cam.shake, .05); }
     else if (k === 'splash') { snd.splash(); spray(22, [.8, .88, .92], .13, 3.6); } else if (k === 'bump') { snd.bump(); cam.shake = .12; } else if (k === 'crash') { crash(a); return true; } }
 }
@@ -183,7 +183,7 @@ function tick(dt) {
   G.t += dt; G.mt += dt; stage.fade = damp(stage.fade, 1, 3.5, dt);
   if (G.mode === 'play' || G.mode === 'title' || G.mode === 'finish') {
     tilt.update(dt); acc += dt; while (acc > H) { acc -= H; const s = G.mode === 'play' && !G.auto ? (inp.key || (wheel.held ? wheel.v : inp.touch && inp.s ? inp.s : tilt.v)) * (CH.spin > .5 ? -1 : 1) : bot(); if (handle(step(H, s))) break; }
-    wheel.draw(C.steer); if (G.mode === 'play') { $('dist').textContent = bn(score()); $('bar').style.transform = `scaleX(${clamp(C.d / total(), 0, 1)})`; if (C.d > track.end) { go('finish'); G.base += Math.floor(C.d); snd.win(); banner(G.world ? 'দারুণ! আবার গ্রিনহাউসে' : 'দারুণ! এবার বৃষ্টির ঝরনা'); } }
+    wheel.draw(C.steer); if (G.mode === 'play') { $('dist').textContent = bn(score()); $('bar').style.transform = `scaleX(${clamp(C.d / total(), 0, 1)})`; if (C.d > track.end) { go('finish'); G.base += Math.floor(C.d); snd.win(); banner(G.world ? 'Great! Back to the greenhouse' : 'Great! Next, the rainy creek'); } }
     else if (G.mode === 'title' && C.d > track.end) load(1 - G.world, 0);
     if (G.mode === 'finish' && G.mt > 1.0) { stage.fade = Math.max(0, 1 - (G.mt - 1.0) / .7); if (G.mt > 1.7) { const w = 1 - G.world, r = G.round + (w === 0 ? 1 : 0); load(w, r); stage.fade = 0; go('play'); hud(); } }
   }
@@ -202,7 +202,7 @@ function useCar(i) { if (car) { mountDriver(); stage.scene.remove(car.root); } c
 function garage() { snd.init(); stage.fade = 0; load(0, 0); place({ x: 0, d: 6, y: 0 }); beasts.forEach(b => b.root.visible = false); mark.visible = false; G.pick = G.car; turnT = .55; turnV = 0; CH.spin = 0; go('garage'); garageCard(); }
 function garageCard() {
   const c = CARS[G.pick], own = G.own >> G.pick & 1, b = $('gGo'), need = c.price - G.bank; useCar(G.pick); $('gName').textContent = c.name; $('gText').textContent = c.text; $('gBank').textContent = bn(G.bank);
-  b.textContent = own ? 'এটা নিয়ে খেলো' : need > 0 ? `আর ${bn(need)} তারা লাগবে` : `${bn(c.price)} তারায় কিনে নাও`; b.disabled = !own && need > 0; $('gDots').innerHTML = CARS.map((_, i) => `<i class="${i === G.pick ? 'on' : ''}"></i>`).join('');
+  b.textContent = own ? 'Drive this one' : need > 0 ? `${bn(need)} more stars needed` : `Buy for ${bn(c.price)} stars`; b.disabled = !own && need > 0; $('gDots').innerHTML = CARS.map((_, i) => `<i class="${i === G.pick ? 'on' : ''}"></i>`).join('');
 }
 function garageMove(k) { G.pick = (G.pick + k + CARS.length) % CARS.length; if (CARS[G.pick].snd.bell) snd.bell(); else snd.jump(); turnV = k * 5; garageCard(); }
 function garageGo() {
@@ -210,7 +210,7 @@ function garageGo() {
   G.car = G.pick; store.set('car', G.car); newGame();
 }
 function garageBack() { useCar(G.car); load(0, 0); go('title'); titleText(); }
-function titleText() { $('best').textContent = G.best ? 'সেরা: ' + bn(G.best) + ' মিটার' : ''; $('tBank').textContent = bn(G.bank); }
+function titleText() { $('best').textContent = G.best ? 'Best: ' + bn(G.best) + ' m' : ''; $('tBank').textContent = bn(G.bank); }
 function garageView(dt) {
   const s = stage, port = s.w < s.h; U.uTime.value = G.t; turnV = damp(turnV, inp.touch ? 0 : .45, 3, dt); turnT += turnV * dt - inp.dx * .012; inp.dx = 0; car.root.position.set(C.x, C.y + .005, -C.d); car.root.rotation.set(0, turnT, 0); car.body.position.y = 0; car.body.rotation.set(0, 0, 0); for (const w of car.wheels) { w.position.y = w.by; if (w.front) w.rotation.y = .25; } car.anim?.(car, dt, .6, .3);
   const R = port ? 3.7 : 3.5; s.cam.up.set(0, 1, 0); s.cam.position.set(C.x, C.y + 1.55, -C.d + R); s.cam.lookAt(C.x, C.y + (port ? .42 : .30), -C.d); s.focus.set(.5, .5); s.blur = 0; const S = U.uSun.value; s.sun.target.position.set(C.x, 0, -C.d); s.sun.position.set(C.x + S.x * 34, S.y * 34, -C.d + S.z * 34); s.sun.intensity = W.light.sunI; s.scene.environmentIntensity = W.light.envI; s.hemi.intensity = W.light.hemiI; for (const c of track.coins) c.m.visible = false; W.update(C.d); fx.update(dt, s.h * s.pr); snd.drive(0, false, 'wood', false);
@@ -228,8 +228,8 @@ function controls() {
   $('toG').onclick = $('toG2').onclick = garage; $('gPrev').onclick = () => garageMove(-1); $('gNext').onclick = () => garageMove(1); $('gGo').onclick = garageGo; $('gBack').onclick = garageBack; $('pauseB').onclick = () => pause();
   // settings: opened from the title and pause cards, lies over whichever is showing
   wheel = new Wheel($('wheel')); tilt = new Tilt(); let busy = false, loud = 3; const say = t => { $('msg').textContent = t; };
-  const oneWay = () => { if (!set.on('finger') && !set.on('wheel') && !set.on('tilt')) { set.set('finger', 0); say('অন্তত একটা চালু থাকতে হবে, তাই আঙুল টেনে চালানো চালু রাখলাম।'); } };
-  const tiltOn = async () => { if (busy || tilt.on) return; busy = true; say('জাইরো চালু হচ্ছে…'); const ok = await tilt.start(); busy = false; if (!set.on('tilt')) { tilt.stop(); say(''); return; } say(ok ? 'জাইরো চালু। ফোন ডানে-বামে কাত করো, গাড়ি ঘুরবে।' : 'এখানে জাইরো পাওয়া গেল না। ফোনের Chrome বা Safari-তে খুলে অনুমতি দিলে চলবে।'); if (!ok) { set.set('tilt', 1, false, tilt.state === 'denied'); oneWay(); } };
+  const oneWay = () => { if (!set.on('finger') && !set.on('wheel') && !set.on('tilt')) { set.set('finger', 0); say('One way to steer has to stay on, so finger dragging is on.'); } };
+  const tiltOn = async () => { if (busy || tilt.on) return; busy = true; say('Turning tilt on…'); const ok = await tilt.start(); busy = false; if (!set.on('tilt')) { tilt.stop(); say(''); return; } say(ok ? 'Tilt is on. Lean the phone left or right to steer.' : 'Tilt isn’t available here. Open the game in Chrome or Safari on your phone and allow motion.'); if (!ok) { set.set('tilt', 1, false, tilt.state === 'denied'); oneWay(); } };
   const DO = {
     finger: v => { if (v) end(); }, wheel: v => { $('wheel').hidden = !!v; if (v) wheel.drop(); }, tilt: (v, by) => { if (v) tilt.stop(); else if (by) tiltOn(); },
     turn: v => { inp.reach = [1.45, 1, .68][v]; wheel.max = [120, 85, 55][v]; }, gyro: v => { tilt.range = [30, 20, 12][v]; },
@@ -239,9 +239,9 @@ function controls() {
   if (store.get('lite') && !store.get('pic')) store.set('pic', 2); // the older HD switch
   const set = new Settings($('sList'), store, (k, v, by) => { if (by) { snd.init(); say(''); } DO[k](v, by); if (by && (k === 'finger' || k === 'wheel' || k === 'tilt')) oneWay(); if (by && k === 'vol') snd.coin?.(1); }); set.all();
   const open = v => { show('settings', v); $(G.mode)?.classList.toggle('on', !v); if (v) { say(''); $('sList').scrollTop = 0; } };
-  $('toS').onclick = $('toS2').onclick = () => { snd.init(); open(true); }; $('sBack').onclick = () => open(false); $('sReset').onclick = () => { set.reset(); say('সব আগের মতো করে দিলাম।'); };
+  $('toS').onclick = $('toS2').onclick = () => { snd.init(); open(true); }; $('sBack').onclick = () => open(false); $('sReset').onclick = () => { set.reset(); say('Everything is back to its defaults.'); };
   $('mute').onclick = () => set.set('vol', set.v.vol ? 0 : loud);
-  startGame = async () => { if (busy) return; const ask = set.on('tilt') && !tilt.on; if (ask) { snd.init(); await tiltOn(); } newGame(); tilt.center(); if (ask && !tilt.on) banner('এখানে জাইরো নেই'); };
+  startGame = async () => { if (busy) return; const ask = set.on('tilt') && !tilt.on; if (ask) { snd.init(); await tiltOn(); } newGame(); tilt.center(); if (ask && !tilt.on) banner('Tilt isn’t available here'); };
   $('play').onclick = $('again').onclick = $('restart').onclick = startGame; $('resume').onclick = () => { snd.init(); tilt.center(); go('play'); };
   document.addEventListener('contextmenu', e => e.preventDefault());
 }
@@ -251,9 +251,9 @@ async function boot() {
   try {
     stage = new Stage($('game')); await loadTextures(p => { $('lb').style.transform = `scaleX(${p})`; });
     buildMaterials(); extraMaterials(patch, TEX); buildGeometry();
-    track = new Track(stage.scene); trail = new Tracks(stage.scene); fx = new Particles(stage.scene); rain = new Rain(stage.scene); mark = marker(); stage.scene.add(mark); await Promise.race([document.fonts?.load('800 40px "Baloo Da 2"', 'মায়ের'), new Promise(r => setTimeout(r, 2500))]).catch(() => { }); useCar(G.car);
+    track = new Track(stage.scene); trail = new Tracks(stage.scene); fx = new Particles(stage.scene); rain = new Rain(stage.scene); mark = marker(); stage.scene.add(mark); await Promise.race([document.fonts?.load('800 40px "Baloo 2"', 'Abc'), new Promise(r => setTimeout(r, 2500))]).catch(() => { }); useCar(G.car);
     controls(); load(0, 0); titleText(); stage.fade = 0; go('title'); $('load').classList.remove('on');
     Object.assign(window, { __g: { CH, CARS, useCar, garage, garageMove, garageGo, garageBack, visual, G, C, stage, track, tick, load, newGame, step, bot, go, crash, WORLDS, place, setWorld, handle } }); requestAnimationFrame(frame);
-  } catch (e) { console.error(e); $('lt').textContent = 'এই ডিভাইসে 3D (WebGL) চালু করা গেল না। অন্য ব্রাউজারে চেষ্টা করো।'; }
+  } catch (e) { console.error(e); $('lt').textContent = '3D graphics (WebGL) couldn’t start on this device. Try another browser.'; }
 }
 boot();

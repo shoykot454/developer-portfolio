@@ -13,7 +13,7 @@ const vn = (x, y, z) => { // smooth value noise, -1..1
 export const noise = (x, y = 0, z = 0) => vn(x, y, z) * .65 + vn(x * 2.1 + 9, y * 2.1, z * 2.1) * .35;
 
 /** A bevelled board that follows left(d), right(d), y(d,x) for d in [d0,d1]. */
-export function plank({ l, r, y, d0, d1, th = .22, step = 60, tint = 1, bevel = .035, seed = rnd(), uvS = 4 }) {
+export function plank({ l, r, y, d0, d1, th = .22, step = 60, tint = 1, bevel = .02, seed = rnd(), uvS = 4 }) {
   l = f(l); r = f(r); y = f(y); const n = Math.max(1, Math.ceil((d1 - d0) / step)), pos = [], uv = [], col = [], idx = [];
   const prof = [[0, -th, .45], [0, -bevel, .8], [0, -bevel, .9], [bevel, 0, .92], [bevel, 0, 1], [1 - 0, 0, 1], [1, 0, .92], [2, -bevel, .9], [2, -bevel, .8], [2, -th, .45], [2, -th, .35], [0, -th, .35]];
   const V = seed * 5.1, P = prof.length, slot = Math.floor(seed * 997) % 6, off = (seed * 31.7) % 1; // each board uses one of the six photographed planks

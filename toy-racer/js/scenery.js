@@ -5,8 +5,8 @@ const PI = Math.PI, LEN = 26, COUNT = 10;
 const lod = (n, o) => { o.name = n; return o; }; // 'hi' parts are drawn close to the car, 'lo' parts further away
 const detail = (c, d) => { const a = c.userData.i * LEN - d, hi = a < (QUALITY.lite ? 12 : 46) && a > -34; if (c.userData.hi !== hi) { c.userData.hi = hi; for (const o of c.children) if (o.name) o.visible = (o.name === 'hi') === hi; } };
 
-function sky(tex, tintHex, k = 1) {
-  const g = new THREE.SphereGeometry(200, 40, 20, 0, PI * 2, 0, PI * .56), m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { t: { value: tex }, k: { value: k }, c: { value: new THREE.Color(tintHex) } }, vertexShader: 'varying vec2 u; void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform sampler2D t; uniform float k; uniform vec3 c; varying vec2 u; void main(){ gl_FragColor=vec4(texture2D(t,vec2(u.x*2.,u.y)).rgb*c*k,1.);}' });
+function sky(tex, tintHex, k = 1, con = 1) {
+  const g = new THREE.SphereGeometry(200, 40, 20, 0, PI * 2, 0, PI * .56), m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { t: { value: tex }, k: { value: k }, n: { value: con }, c: { value: new THREE.Color(tintHex) } }, vertexShader: 'varying vec2 u; void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform sampler2D t; uniform float k,n; uniform vec3 c; varying vec2 u; void main(){ vec3 s=texture2D(t,vec2(u.x*2.,u.y)).rgb; s=max(vec3(.02),mix(vec3(.31,.35,.41),s,n)); gl_FragColor=vec4(s*c*k,1.);}' });
   const o = new THREE.Mesh(g, m); o.renderOrder = -10; o.frustumCulled = false; return o;
 }
 function envFrom(renderer, stops, spots) { // small lighting rig baked into a reflection map
@@ -19,7 +19,7 @@ export class Greenhouse {
   constructor(stage) {
     this.fog = new THREE.Fog(0xdde8e2, 50, 400); this.floorY = -6;
     this.env = envFrom(stage.r, [[.32, .2, .12], [.35, .55, .2], [1.1, 1.25, 1.0], [2.0, 2.3, 2.6]], [[-6, 12, -4, 2, 12, 9], [0, 13, -4, 2, 12, 9], [6, 12, -4, 2, 12, 9], [9, 10, -9, 4, 4, 26]]);
-    this.light = { sun: 0xffe6bd, sunI: 4.3, dir: [.62, .9, -.5], hemi: [0xeaf4ff, 0x6a7a34], hemiI: .15, envI: .55, gobo: .95, expo: 1, sat: 1.02, tint: [1.02, 1.0, .97] };
+    this.light = { sun: 0xffe6bd, sunI: 4.3, dir: [.62, .9, -.5], hemi: [0xeaf4ff, 0x6a7a34], hemiI: .15, envI: .55, gobo: .95, expo: 1, sat: .95, tint: [1.02, 1.0, .985] };
     this.root = new THREE.Group(); this.sky = sky(TEX.day, 0xffffff, 1.5); this.root.add(this.sky);
     // far wall of plants
     const bt = TEX.backdrop.clone(); bt.repeat.set(4, 2.35); bt.needsUpdate = true; this.back = new THREE.Mesh(new THREE.PlaneGeometry(34, 20), new THREE.MeshBasicMaterial({ map: bt, color: 0xf2ffd8 })); this.back.rotation.y = PI; this.end = this.gable(); this.root.add(this.end, this.back);
@@ -71,7 +71,7 @@ export class Creek {
     this.fog = new THREE.Fog(0x6a747e, 18, 150); this.floorY = -2.6; this.waterY = -1;
     this.env = envFrom(stage.r, [[.05, .06, .05], [.16, .22, .16], [.62, .74, .84], [.5, .6, .72]], [[-5, 10, -9, 12, 4, 1.8], [8, 9, 6, 8, 4, 1.1]]);
     this.light = { sun: 0xd4e2ee, sunI: 1.5, dir: [.42, .95, -.42], hemi: [0xb6c8d8, 0x2c3622], hemiI: .85, envI: .85, gobo: 0, expo: 1.32, sat: .9, tint: [1.03, 1, .985] };
-    this.root = new THREE.Group(); this.sky = sky(TEX.storm, 0x969ca8, .92); this.root.add(this.sky);
+    this.root = new THREE.Group(); this.sky = sky(TEX.storm, 0x969ca8, .92, 2.3); this.root.add(this.sky);
     const bed = new THREE.PlaneGeometry(26, 54 * 200 / 38).rotateX(-PI / 2), u = bed.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * 5, u.getY(i) * 54); this.bed = new THREE.Mesh(bed, MAT.pebbles); this.bed.position.y = this.floorY + .7;
     const w = bed.clone(), v = w.attributes.uv; for (let i = 0; i < v.count; i++) v.setXY(i, v.getX(i) * .8, v.getY(i) * .8); this.wn = MAT.water.normalMap = TEX.water_n.clone(); this.wn.needsUpdate = true; this.water = new THREE.Mesh(w, MAT.water); this.water.position.y = this.waterY; this.water.receiveShadow = true; this.root.add(this.bed, this.water); { const t = TEX.trees; this.trees = new THREE.Group(); [[.0, 24, 118, [1.05, 1.25, 1.6]], [.37, 15, 96, [.8, .95, 1.05]]].forEach(([o, h, z, tc], i) => { const m = t.clone(); m.offset.x = o; m.repeat.set(1.76 + i * 1.05, 1); m.wrapT = THREE.ClampToEdgeWrapping; m.needsUpdate = true; const q = new THREE.Mesh(new THREE.PlaneGeometry(130, h), new THREE.MeshBasicMaterial({ map: m, color: new THREE.Color(...tc), fog: false, transparent: true, alphaTest: .05, depthWrite: false })); q.position.set(0, h / 2 - 3, -z); q.renderOrder = -5 + i; this.trees.add(q); }); this.root.add(this.trees); }
     const protos = [0, 1, 2].map(() => this.chunk()); this.items = [];
@@ -82,7 +82,7 @@ export class Creek {
     for (const s of [-1, 1]) {
       const b = new THREE.PlaneGeometry(20, LEN + .1, 26, 30).rotateX(-PI / 2), p = b.attributes.position, u = b.attributes.uv; for (let i = 0; i < p.count; i++) { const x = s * 15 + p.getX(i), z = p.getZ(i); const e = Math.abs(z) > LEN / 2 - .2 ? 0 : 1; p.setXYZ(i, x, -1.5 + Math.max(0, Math.abs(x) - 5.6) * .62 + noise(x * .5, 1, z * .5) * .35 * e, z); u.setXY(i, x / 5, z / 5.2); } b.computeVertexNormals(); const m = new THREE.Mesh(b, MAT.moss); m.position.z = -LEN / 2; m.receiveShadow = true; g.add(m);
       for (let i = 0; i < 62; i++) { const z = -rr(0, LEN), k = .5 + .5 * Math.sin(z * 2 * PI / LEN * 2 + s * 1.3 + rr(-.5, .5)); if (rnd() > .25 + k) continue; const x = s * (7.4 + (1 - k) * 2.4 + rnd() ** 1.3 * 7), h = rr(2.6, 4.4) + k * 2.6; reed.push(mtx(x, bh(x, z) - .2, z, h, rr(-.7, .7), rr(-.08, .12), -s * rr(-.05, .16))); rc.push(tint(.45, 1)); }
-      for (let i = 0; i < 40; i++) { const x = s * rr(6.6, 9.4), z = -rr(0, LEN); bl[i % 2].push(mtx(x, bh(x, z) - .15, z, rr(2.4, 5), rnd() * 6, rr(-.1, .1), rr(-.1, .1))); bc[i % 2].push(tint(.7, 1.25)); }
+      for (let i = 0; i < 40; i++) { const x = s * rr(6.6, 9.4), z = -rr(0, LEN); bl[i % 2].push(mtx(x, bh(x, z) - .15, z, rr(2.4, 5), rnd() * 6, rr(-.1, .1), rr(-.1, .1))); bc[i % 2].push(tint(.26, .55)); }
       for (let i = 0; i < 12; i++) { const x = s * rr(5.9, 9.5), z = -rr(0, LEN), h = rr(1.8, 3.6); cup.push(mtx(x, bh(x, z) - .1, z, h, rr(-.5, .5), rr(-.1, .25), rr(-.2, .2))); }
       for (let i = 0; i < 52; i++) { const x = s * rr(5.5, 8.6), z = -rr(0, LEN); clo.push(mtx(x, bh(x, z) - .1, z, rr(.9, 2.1), rnd() * 6, rr(-.2, .3), 0)); cc.push(tint(.65, 1.1)); }
       for (let i = 0; i < 26; i++) { const x = s * (4.7 + rnd() ** 1.6 * 3.6), z = -rr(0, LEN), r = rr(.35, 1.25); rocks[i % 4].push(mtx(x, -1.25 + Math.max(0, Math.abs(x) - 5.6) * .4, z, r, rnd() * 6, rr(-.3, .3), rr(-.3, .3))); }

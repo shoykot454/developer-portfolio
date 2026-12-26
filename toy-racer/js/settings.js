@@ -1,22 +1,22 @@
 // Everything the player can choose, in one list. Each choice is kept in localStorage as its number + 1 (0 = never set).
-const ON = ['চালু', 'বন্ধ'], reduced = matchMedia('(prefers-reduced-motion:reduce)').matches, touch = matchMedia('(pointer:coarse)').matches;
+const ON = ['On', 'Off'], reduced = matchMedia('(prefers-reduced-motion:reduce)').matches, touch = matchMedia('(pointer:coarse)').matches;
 export const GROUPS = [
-  ['গাড়ি চালানো', [
-    ['finger', 'আঙুল টেনে', ON, 0],
-    ['wheel', 'স্টিয়ারিং চাকা', ON, touch ? 0 : 1],
-    ['tilt', 'জাইরো (ফোন কাত করে)', ON, touch ? 0 : 1],
-    ['turn', 'আঙুল ও চাকায় কতটা ঘুরবে', ['কম', 'মাঝারি', 'বেশি'], 1],
-    ['gyro', 'জাইরোতে কতটা ঘুরবে', ['কম', 'মাঝারি', 'বেশি'], 1]]],
-  ['চাকা কেমন হবে', [
-    ['wpos', 'কোথায় থাকবে', ['বামে', 'মাঝে', 'ডানে'], 1],
-    ['wsize', 'কত বড়', ['ছোট', 'মাঝারি', 'বড়'], 1]]],
-  ['শব্দ', [
-    ['vol', 'গেমের আওয়াজ', ['বন্ধ', 'কম', 'মাঝারি', 'জোরে'], 3],
-    ['engine', 'ইঞ্জিনের আওয়াজ', ['বন্ধ', 'কম', 'পুরো'], 2]]],
-  ['ছবি', [
-    ['pic', 'ছবির মান', ['HD', 'দ্রুত'], 0],
-    ['blur', 'জোরে চললে ঝাপসা ভাব', ON, reduced ? 1 : 0],
-    ['shake', 'ধাক্কায় স্ক্রিন কাঁপা', ON, reduced ? 1 : 0]]]];
+  ['Steering', [
+    ['finger', 'Drag with a finger', ON, 0],
+    ['wheel', 'Steering wheel', ON, touch ? 0 : 1],
+    ['tilt', 'Tilt the phone (gyro)', ON, touch ? 0 : 1],
+    ['turn', 'Finger and wheel strength', ['Low', 'Medium', 'High'], 1],
+    ['gyro', 'Tilt strength', ['Low', 'Medium', 'High'], 1]]],
+  ['Wheel on screen', [
+    ['wpos', 'Position', ['Left', 'Middle', 'Right'], 1],
+    ['wsize', 'Size', ['Small', 'Medium', 'Large'], 1]]],
+  ['Sound', [
+    ['vol', 'Game volume', ['Off', 'Low', 'Medium', 'Loud'], 3],
+    ['engine', 'Engine volume', ['Off', 'Low', 'Full'], 2]]],
+  ['Picture', [
+    ['pic', 'Quality', ['HD', 'Fast'], 0],
+    ['blur', 'Speed blur', ON, reduced ? 1 : 0],
+    ['shake', 'Screen shake', ON, reduced ? 1 : 0]]]];
 
 export class Settings {
   /** apply(key, value, byPlayer) puts one choice into effect. */
