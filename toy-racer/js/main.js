@@ -1,4 +1,4 @@
-import { THREE, Stage, loadTextures, buildMaterials, patch, TEX, MAT, U, clamp, lerp, damp, smooth, rr, rnd } from './core.js';
+import { THREE, Stage, loadTextures, buildMaterials, patch, TEX, MAT, U, clamp, lerp, damp, smooth, rr, rnd, isTouch, QUALITY } from './core.js';
 import { buildGeometry } from './props.js';
 import { buildCar, Tracks, Particles } from './car.js';
 import { Track, course, extraMaterials, speedAt, GRAV, WORLDS } from './track.js';
@@ -160,7 +160,7 @@ function visual(dt) {
     tumble(wreck, car.hc - .05, dt, .6); tumble(doll, .12, dt, .62); car.root.position.copy(wreck.p).sub(tmp.set(0, car.hc, 0).applyQuaternion(wreck.q)); car.root.quaternion.copy(wreck.q); car.driver.position.copy(doll.p).sub(tmp.set(0, .18, 0).applyQuaternion(doll.q)); car.driver.quaternion.copy(doll.q); const fl = Math.min(1, doll.w.length() / 5); car.limbs.forEach((l, i) => l.rotation.set(Math.sin(G.mt * 17 + i * 2) * 1.6 * fl + (i % 2 ? .5 : 2), 0, (i > 1 ? 1 : -1) * (.5 + Math.cos(G.mt * 13 + i) * .7 * fl))); for (const w of car.wheels) w.spin.rotation.x -= 14 * Math.exp(-G.mt * 1.2) * dt;
     if (G.why !== 'splash' && rnd() < dt * 9) fx.emit(wreck.p.x, wreck.p.y + .2, wreck.p.z + rr(-.3, .3), rr(-.2, .2), rr(.7, 1.2), 0, .22, 1.3, [.55, .55, .56], .3, 1, -.4, .7);
   }
-  for (const c of track.coins) if (!c.got && c.d - C.d < 60) { c.m.visible = c.d > C.d - .7; c.m.rotation.y = G.t * 3 + c.d; c.m.position.y = c.y + Math.sin(G.t * 3 + c.d) * .05; }
+  for (const c of track.coins) if (!c.got) { const a = c.d - C.d; c.m.visible = a > -.7 && a < (QUALITY.tier ? 48 : 90); if (!c.m.visible) continue; c.m.rotation.y = G.t * 3 + c.d; c.m.position.y = c.y + Math.sin(G.t * 3 + c.d) * .05; }
   // camera: low chase view, like looking over a tabletop
   CH.spin = camSnap && !CH.on ? 0 : damp(CH.spin, CH.f, 5, dt); if (CH.spin < .002) CH.spin = 0; drawChase(dt);
   const port = s.w < s.h, D = port ? 5.9 : 5.7, H = port ? 2.25 : 2.05, cr = G.mode === 'crash'; const k = camSnap ? 1e3 : 1;
@@ -194,11 +194,14 @@ function tick(dt) {
   if (G.mode !== 'over' && G.mode !== 'pause') visual(dt);
 }
 const total = () => track.end < 1e9 ? (G.len = track.end) : Math.max(G.len || 0, C.d + 200, G.world ? 800 : 1010);
-function frame(now) { requestAnimationFrame(frame); if (window.__manual) return; const raw = now - last; last = now; const dt = clamp(raw / 1000, .001, .05); if (document.hidden) return; tick(dt); stage.render(); if (raw < 200) stage.adapt(raw); }
+let was = '';
+// Phones with fast screens are held near 60 frames a second: more only makes them hot, and hot phones slow down.
+function frame(now) { requestAnimationFrame(frame); if (window.__manual) return; const raw = now - last; if (isTouch && raw < 9.5) return; last = now; const dt = clamp(raw / 1000, .001, .05); if (document.hidden) return; tick(dt); stage.render(); if (G.mode === 'play' && was === 'play') stage.adapt(raw); was = G.mode; }
 
 // ------------------------------------------------------------ garage
 const cars = []; let turnT = 0, turnV = 0;
-function useCar(i) { if (car) { mountDriver(); stage.scene.remove(car.root); } car = cars[i] ??= buildCar(CARS[i].id); stage.scene.add(car.root); car.root.visible = true; mountDriver(); }
+function useCar(i) { if (car) { mountDriver(); stage.scene.remove(car.root); } car = cars[i] ??= buildCar(CARS[i].id); if (QUALITY.slim) car.root.traverse(o => { if (o.isMesh && o.castShadow) { o.geometry.computeBoundingSphere(); o.castShadow = o.geometry.boundingSphere.radius > .11; } }); // tiny parts need no shadow of their own
+  stage.scene.add(car.root); car.root.visible = true; mountDriver(); }
 function garage() { snd.init(); stage.fade = 0; load(0, 0); place({ x: 0, d: 6, y: 0 }); beasts.forEach(b => b.root.visible = false); mark.visible = false; G.pick = G.car; turnT = .55; turnV = 0; CH.spin = 0; go('garage'); garageCard(); }
 function garageCard() {
   const c = CARS[G.pick], own = G.own >> G.pick & 1, b = $('gGo'), need = c.price - G.bank; useCar(G.pick); $('gName').textContent = c.name; $('gText').textContent = c.text; $('gBank').textContent = bn(G.bank);
@@ -235,8 +238,9 @@ function controls() {
     turn: v => { inp.reach = [1.45, 1, .68][v]; wheel.max = [120, 85, 55][v]; }, gyro: v => { tilt.range = [30, 20, 12][v]; },
     wpos: v => { $('wheel').dataset.pos = v; }, wsize: v => { $('wheel').dataset.size = v; },
     vol: v => { if (v) loud = v; snd.volume([0, .3, .6, 1.1][v]); $('mute').classList.toggle('off', !v); $('mute').setAttribute('aria-pressed', String(!v)); }, engine: v => { snd.ev = [0, .45, 1][v]; },
-    pic: v => stage.setLite(!!v), blur: v => { fxOn.blur = !v; }, shake: v => { fxOn.shake = !v; } };
-  if (store.get('lite') && !store.get('pic')) store.set('pic', 2); // the older HD switch
+    gfx: v => stage.quality(v), blur: v => { fxOn.blur = !v; }, shake: v => { fxOn.shake = !v; } };
+  if (store.get('pic') === 2 && !store.get('gfx')) store.set('gfx', 4); // the older HD / Fast switch
+  stage.onStep = t => store.set('autoTier', t + 1);
   const set = new Settings($('sList'), store, (k, v, by) => { if (by) { snd.init(); say(''); } DO[k](v, by); if (by && (k === 'finger' || k === 'wheel' || k === 'tilt')) oneWay(); if (by && k === 'vol') snd.coin?.(1); }); set.all();
   const open = v => { show('settings', v); $(G.mode)?.classList.toggle('on', !v); if (v) { say(''); $('sList').scrollTop = 0; } };
   $('toS').onclick = $('toS2').onclick = () => { snd.init(); open(true); }; $('sBack').onclick = () => open(false); $('sReset').onclick = () => { set.reset(); say('Everything is back to its defaults.'); };
@@ -251,9 +255,9 @@ async function boot() {
   try {
     stage = new Stage($('game')); await loadTextures(p => { $('lb').style.transform = `scaleX(${p})`; });
     buildMaterials(); extraMaterials(patch, TEX); buildGeometry();
-    track = new Track(stage.scene); trail = new Tracks(stage.scene); fx = new Particles(stage.scene); rain = new Rain(stage.scene); mark = marker(); stage.scene.add(mark); await Promise.race([document.fonts?.load('800 40px "Baloo 2"', 'Abc'), new Promise(r => setTimeout(r, 2500))]).catch(() => { }); useCar(G.car);
+    for (const t of Object.values(TEX)) stage.r.initTexture(t); track = new Track(stage.scene); track.show = o => stage.warm(o); trail = new Tracks(stage.scene); fx = new Particles(stage.scene); rain = new Rain(stage.scene); mark = marker(); stage.scene.add(mark); await Promise.race([document.fonts?.load('800 40px "Baloo 2"', 'Abc'), new Promise(r => setTimeout(r, 2500))]).catch(() => { }); useCar(G.car);
     controls(); load(0, 0); titleText(); stage.fade = 0; go('title'); $('load').classList.remove('on');
-    Object.assign(window, { __g: { CH, CARS, useCar, garage, garageMove, garageGo, garageBack, visual, G, C, stage, track, tick, load, newGame, step, bot, go, crash, WORLDS, place, setWorld, handle } }); requestAnimationFrame(frame);
+    Object.assign(window, { __g: { MAT, CH, CARS, useCar, garage, garageMove, garageGo, garageBack, visual, G, C, stage, track, tick, load, newGame, step, bot, go, crash, WORLDS, place, setWorld, handle } }); requestAnimationFrame(frame);
   } catch (e) { console.error(e); $('lt').textContent = '3D graphics (WebGL) couldn’t start on this device. Try another browser.'; }
 }
 boot();

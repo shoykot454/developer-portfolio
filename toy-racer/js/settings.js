@@ -14,7 +14,7 @@ export const GROUPS = [
     ['vol', 'Game volume', ['Off', 'Low', 'Medium', 'Loud'], 3],
     ['engine', 'Engine volume', ['Off', 'Low', 'Full'], 2]]],
   ['Picture', [
-    ['pic', 'Quality', ['HD', 'Fast'], 0],
+    ['gfx', 'Quality', ['Auto', 'HD', 'Medium', 'Low'], 0],
     ['blur', 'Speed blur', ON, reduced ? 1 : 0],
     ['shake', 'Screen shake', ON, reduced ? 1 : 0]]]];
 

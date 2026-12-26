@@ -3,6 +3,15 @@ import * as THREE from 'three';
 export { THREE };
 
 export const isTouch = matchMedia('(pointer:coarse)').matches;
+// Picture quality. `tier` (0 HD, 1 Medium, 2 Low) can change while playing; `slim` is fixed at start and picks lighter models, textures and shaders.
+const saved = k => { try { return +localStorage.getItem('toyrace.' + k) || 0; } catch { return 0; } };
+/** Phones with little memory or a small graphics chip start at Low. */
+function modest() {
+  if ((navigator.deviceMemory || 8) <= 4) return true;
+  try { const g = document.createElement('canvas').getContext('webgl'), x = g.getExtension('WEBGL_debug_renderer_info'), n = String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)); g.getExtension('WEBGL_lose_context')?.loseContext(); return /Mali-(T|4|G3|G5)|Adreno \(TM\) ([2-5]\d\d|6[01]\d)|PowerVR|IMG/i.test(n); } catch { return false; }
+}
+export const QUALITY = (() => { const pick = saved('gfx') - 1, first = !isTouch ? 0 : modest() ? 2 : 1, auto = pick < 1, tier = auto ? Math.max(first, saved('autoTier') - 1) : pick - 1; return { auto, first, tier, slim: tier > 0 }; })();
+const SLIM = QUALITY.slim, ANISO = SLIM ? 4 : 16;
 export const rnd = (seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; })(20260);
 export const rr = (a, b) => a + (b - a) * rnd();
 export const pick = a => a[Math.floor(rnd() * a.length)];
@@ -26,7 +35,7 @@ export async function loadTextures(onProgress) {
   const add = (key, srgb, repeat) => jobs.push(loader.loadAsync(`tex/${key}.webp`).then(t => {
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 16; if (isTouch) t.image = shrink(t.image, srgb ? 2048 : 1024); TEX[key] = t; onProgress(++done / total);
+    t.anisotropy = ANISO; if (isTouch || SLIM) t.image = shrink(t.image, (srgb ? 2048 : 1024) >> (SLIM ? 1 : 0)); TEX[key] = t; onProgress(++done / total);
   }));
   let done = 0; const total = SURF.length * 2 + CUT.length * 2 + PLAIN.length + DATA.length;
   SURF.forEach(k => { add(k, true, true); add(k + '_n', false, true); });
@@ -54,6 +63,7 @@ float dapple(vec3 wp){
 }`;
 /** Standard material with dappled sunlight; opts.sway bends foliage, opts.flow scrolls water. */
 export function patch(m, { sway = 0, flow = 0, trans = 0, fadeNear = 0, moss = 0, wet = 0, cover = 0, tri = 0, det = 0, dk = .8 } = {}) {
+  if (SLIM) det = 0;
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, U);
     s.fragmentShader = s.fragmentShader
@@ -114,8 +124,8 @@ float dapple(`)
   m.customProgramCacheKey = () => [sway, flow, trans, fadeNear, moss, wet, cover, tri, det, dk].join();
   return m;
 }
-export const MAT = {}, QUALITY = { lite: false };
-const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t; };
+export const MAT = {};
+const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = ANISO; return t; };
 /** Dry bamboo: straw colour, long fibres, a dark ring under every node. */
 const cane = () => canvasTex(256, 2048, (g, w, h) => { g.fillStyle = '#c29a5c'; g.fillRect(0, 0, w, h); for (let i = 0; i < 900; i++) { g.fillStyle = rnd() < .5 ? `rgba(110,72,30,${rnd() * .22})` : `rgba(240,215,150,${rnd() * .22})`; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 4, 40 + rnd() * 300); }
   for (let k = 0; k < 14; k++) { const y = (k + .5) * h / 14, q = g.createLinearGradient(0, y - 26, 0, y + 34); q.addColorStop(0, 'rgba(70,42,16,0)'); q.addColorStop(.42, 'rgba(70,42,16,.85)'); q.addColorStop(.48, 'rgba(236,212,150,.9)'); q.addColorStop(.6, 'rgba(70,42,16,.35)'); q.addColorStop(1, 'rgba(70,42,16,0)'); g.fillStyle = q; g.fillRect(0, y - 26, w, 60); } });
@@ -130,12 +140,12 @@ function tomatoSkin() {
 export function buildMaterials() {
   U.uGobo.value = TEX.gobo; U.uMoss.value = TEX.moss; TEX.rust_n = TEX.stone_n; TEX.wood2_n = TEX.wood_n;
   const S = (key, o = {}, p) => patch(new THREE.MeshStandardMaterial({ map: TEX[key], normalMap: TEX[key + '_n'], roughness: .75, ...o }), p);
-  const N = v => new THREE.Vector2(v, v);
+  const N = v => new THREE.Vector2(v, v), shiny = o => { if (!SLIM) return new THREE.MeshPhysicalMaterial(o); const { clearcoat, clearcoatRoughness, ...q } = o; return new THREE.MeshStandardMaterial({ ...q, roughness: o.roughness * .8 }); };
   const wood = (color, k, o = {}, p) => patch(new THREE.MeshStandardMaterial({ map: TEX.wood, normalMap: TEX.wood_n, roughnessMap: TEX.wood_r, color, roughness: k, vertexColors: true, normalScale: N(.8), ...o }), { det: 4.3, dk: .75, ...p });
   MAT.wood = wood(0xf0c6b0, .95, {}, { dk: .4 }); MAT.wood2 = wood(0xf0c4aa, .9, {}, { dk: .4 }); MAT.crate = wood(0xd2bfae, 1.15, { normalScale: N(1.1) });
   MAT.woodwet = wood(0x8b7d72, .42, { normalScale: N(.9) });
   MAT.soil = S('soil', { roughness: 1, normalScale: N(1.35), color: new THREE.Color(1.12, 1.02, .95) }, { det: 3.7, dk: .22 });
-  MAT.clod = S('soil', { roughness: 1, normalScale: N(.8), vertexColors: true, color: new THREE.Color(1.75, 1.6, 1.5), envMapIntensity: .4 }, { tri: .3 });
+  MAT.clod = S('soil', { roughness: 1, normalScale: N(.8), vertexColors: true, color: new THREE.Color(1.75, 1.6, 1.5), envMapIntensity: .4 }, SLIM ? {} : { tri: .3 });
   MAT.pebbles = S('pebbles', { roughness: .34, normalScale: N(1.1) }, { det: 3.1, dk: .5 });
   MAT.stone = S('stone', { color: 0xe4ebf2, roughness: .5, normalScale: N(1.25), vertexColors: true }, { moss: 1, wet: .8, tri: .27, det: 4.1 });
   MAT.moss = S('moss', { roughness: 1, normalScale: N(1.1) }, { det: 3.3 });
@@ -148,10 +158,10 @@ export function buildMaterials() {
   MAT.paving = S('paving', { roughness: .9 });
   MAT.yellow = patch(new THREE.MeshStandardMaterial({ color: 0xffba00, normalMap: TEX.wood_n, normalScale: N(.22), roughness: .3 }));
   MAT.orange = patch(new THREE.MeshStandardMaterial({ color: 0xff8a00, roughness: .35, emissive: 0x662a00 }));
-  const ts = tomatoSkin(); MAT.tomato = patch(new THREE.MeshPhysicalMaterial({ color: 0xff4212, map: ts[0], bumpMap: ts[1], bumpScale: .6, roughness: .36, clearcoat: .8, clearcoatRoughness: .12, emissive: 0x3c0a00, vertexColors: true })); MAT.tomatoS = patch(new THREE.MeshStandardMaterial({ color: 0xff4212, map: ts[0], roughness: .25, emissive: 0x3c0a00, vertexColors: true }));
+  const ts = tomatoSkin(); MAT.tomato = patch(shiny({ color: 0xff4212, map: ts[0], bumpMap: ts[1], bumpScale: .6, roughness: .36, clearcoat: .8, clearcoatRoughness: .12, emissive: 0x3c0a00, vertexColors: true })); MAT.tomatoS = patch(new THREE.MeshStandardMaterial({ color: 0xff4212, map: ts[0], roughness: .25, emissive: 0x3c0a00, vertexColors: true }));
   MAT.calyx = patch(new THREE.MeshStandardMaterial({ map: TEX.skin, normalMap: TEX.skin_n, color: 0xa8c888, roughness: .7, side: THREE.DoubleSide }));
-  MAT.cucumber = patch(new THREE.MeshPhysicalMaterial({ color: 0x2f7a1c, roughness: .42, clearcoat: .3, normalMap: TEX.toad_n }));
-  MAT.pepper = patch(new THREE.MeshPhysicalMaterial({ color: 0xcf1408, roughness: .2, clearcoat: 1, clearcoatRoughness: .1 }));
+  MAT.cucumber = patch(shiny({ color: 0x2f7a1c, roughness: .42, clearcoat: .3, normalMap: TEX.toad_n }));
+  MAT.pepper = patch(shiny({ color: 0xcf1408, roughness: .2, clearcoat: 1, clearcoatRoughness: .1 }));
   MAT.zinc = patch(new THREE.MeshStandardMaterial({ color: 0xb4bcc0, roughness: .8, metalness: .12, roughnessMap: TEX.toad, side: THREE.DoubleSide }));
   MAT.steel = patch(new THREE.MeshStandardMaterial({ color: 0xc6d2da, roughness: .5, metalness: .2 }));
   MAT.screw = patch(new THREE.MeshStandardMaterial({ color: 0x8d9298, roughness: .38, metalness: .85 }));
@@ -173,13 +183,13 @@ export function buildMaterials() {
 export class Stage {
   constructor(canvas) {
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.NoToneMapping;
+    r.shadowMap.enabled = true; r.shadowMap.type = SLIM ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; r.toneMapping = THREE.NoToneMapping;
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(60, 1, .15, 260);
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true;
-    const sh = this.sun.shadow; sh.mapSize.setScalar(isTouch ? 2048 : 4096); sh.bias = -.0006; sh.normalBias = .035; sh.radius = 3;
+    const sh = this.sun.shadow; sh.bias = -.0006; sh.normalBias = .035; sh.radius = 3;
     Object.assign(sh.camera, { left: -13, right: 13, top: 22, bottom: -9, near: 1, far: 70 });
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x445522, 1); this.scene.add(this.sun, this.sun.target, this.hemi);
-    this.lite = false; this.level = 0;
+    this.auto = QUALITY.auto; this.tier = QUALITY.tier; this.scale = 1; this.ms = []; this.slow = 0;
     this.blur = 0; this.fade = 1; this.flash = 0; this.focus = new THREE.Vector2(.5, .5);
     this._post(); this.resize(); addEventListener('resize', () => this.resize());
   }
@@ -202,7 +212,7 @@ export class Stage {
     this.mAOb = mk('uniform sampler2D t; uniform vec2 px; void main(){ vec2 c=texture2D(t,v).xy; float s=0.,w=0.; for(int x=-2;x<=2;x++)for(int y=-2;y<=2;y++){ vec2 q=texture2D(t,v+vec2(x,y)*px).xy; float k=1./(.0006+abs(q.y-c.y)*(1.+0.*c.x)); s+=q.x*k; w+=k; } gl_FragColor=vec4(s/w,c.y,0.,1.); }', { t: { value: null }, px: { value: new THREE.Vector2() } });
     this.mBright = mk('uniform sampler2D t; void main(){ vec3 c=min(texture2D(t,v).rgb,vec3(12.)); float l=max(c.r,max(c.g,c.b)); gl_FragColor=vec4(c*smoothstep(.9,2.4,l),1.); }', { t: { value: null } });
     this.mBlur = mk('uniform sampler2D t; uniform vec2 d; void main(){ vec3 c=texture2D(t,v).rgb*.227; c+=(texture2D(t,v+d*1.385).rgb+texture2D(t,v-d*1.385).rgb)*.316; c+=(texture2D(t,v+d*3.231).rgb+texture2D(t,v-d*3.231).rgb)*.0703; gl_FragColor=vec4(c,1.); }', { t: { value: null }, d: { value: new THREE.Vector2() } });
-    this.mOut = mk(`uniform sampler2D t,b,ao; uniform vec2 px; uniform float aoK,blur,fade,flash,sat,expo,asp; uniform vec2 vp,car; uniform vec3 tint;
+    this.mOut = Object.assign(mk(`uniform sampler2D t,b,ao; uniform vec2 px; uniform float blur,fade,flash,sat,expo,asp; uniform vec2 vp,car; uniform vec3 tint;
       vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
       float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
       void main(){
@@ -210,41 +220,57 @@ export class Stage {
         // keep the car crisp, smear the ground rushing past underneath and beside us
         float w=smoothstep(.13,.5,length(e*vec2(1.,.9)))*smoothstep(.06,.55,length(dir*vec2(asp,1.)));
         float amt=blur*w*(.005+.009*smoothstep(car.y+.05,car.y-.3,v.y)), j=h(gl_FragCoord.xy)-.5; vec3 c=vec3(0.);
-        int N = amt*length(dir) < px.y*.7 ? 1 : 8; if (N == 1) amt = 0.;
-        for(int i=0;i<N;i++){ vec2 u=v-dir*amt*((float(i)+.5+j)/8.-.5)*2.; float o=mix(1.,texture2D(ao,u).x,aoK); c+=min(texture2D(t,u).rgb,vec3(20.))*mix(vec3(o),vec3(1.),vec3(.10,.03,0.)*(1.-o)); }
+        int N = amt*length(dir) < px.y*.7 ? 1 : TAPS; if (N == 1) amt = 0.;
+        for(int i=0;i<N;i++){ vec2 u=v-dir*amt*((float(i)+.5+j)/float(TAPS)-.5)*2.; vec3 q=min(texture2D(t,u).rgb,vec3(20.));
+          #ifdef AO
+          float o=texture2D(ao,u).x; q*=mix(vec3(o),vec3(1.),vec3(.10,.03,0.)*(1.-o));
+          #endif
+          c+=q; }
         c=c/float(N); // light unsharp mask keeps the still parts of the picture crisp
         vec3 s4=min(texture2D(t,v+vec2(px.x,0.)).rgb,20.)+min(texture2D(t,v-vec2(px.x,0.)).rgb,20.)+min(texture2D(t,v+vec2(0.,px.y)).rgb,20.)+min(texture2D(t,v-vec2(0.,px.y)).rgb,20.);
         vec3 c0=min(texture2D(t,v).rgb,20.); c*=clamp(1.+.62*(1.-smoothstep(.0,.02,amt*length(dir)))*(dot(c0,vec3(1.))-dot(s4,vec3(.25)))/max(.05,dot(c0,vec3(1.))),.72,1.35); c+=texture2D(b,v).rgb*.30;
         c*=expo*tint; c=aces(c); float l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,sat);
         c=pow(c,vec3(1./2.2)); vec2 q=v-.5; c*=1.-dot(q,q)*.28; c+=(j)*.007; c=mix(c,vec3(1.),flash); c*=fade;
         gl_FragColor=vec4(c,1.); }`,
-      { t: { value: null }, b: { value: null }, ao: { value: null }, aoK: { value: 1 }, px: { value: new THREE.Vector2() }, blur: { value: 0 }, fade: { value: 1 }, flash: { value: 0 }, sat: { value: 1.12 }, expo: { value: 1 }, asp: { value: 1 }, vp: { value: new THREE.Vector2(.5, .7) }, car: { value: this.focus }, tint: { value: new THREE.Vector3(1, 1, 1) } });
+      { t: { value: null }, b: { value: null }, ao: { value: null }, px: { value: new THREE.Vector2() }, blur: { value: 0 }, fade: { value: 1 }, flash: { value: 0 }, sat: { value: 1.12 }, expo: { value: 1 }, asp: { value: 1 }, vp: { value: new THREE.Vector2(.5, .7) }, car: { value: this.focus }, tint: { value: new THREE.Vector3(1, 1, 1) } }), { defines: {} });
   }
-  /** Sharp first: aim for the screen's own pixels, up to a budget that phones can fill. */
+  /** Sharp first: aim for the screen's own pixels, up to what this quality level allows. */
   resize() {
-    const w = innerWidth, h = innerHeight; this.w = w; this.h = h; const L = [[1, 1], [.88, 1], [.88, 0], [.76, 0]][this.level]; this.ao = !!L[1];
-    this.pr = this.fixed ?? Math.min(devicePixelRatio || 1, 3, Math.sqrt((this.lite ? 7e5 : isTouch ? 2.4e6 : 3.7e6) / (w * h))) * L[0];
+    const w = innerWidth, h = innerHeight; this.w = w; this.h = h; const t = this.tier; this.ao = t === 0;
+    const sh = this.sun.shadow, size = [isTouch ? 2048 : 4096, 1024, 768][t]; if (sh.mapSize.x !== size) { sh.mapSize.setScalar(size); sh.map?.dispose(); sh.map = null; }
+    const taps = [8, 4, 3][t]; if (this.mOut.defines.TAPS !== taps) { this.mOut.defines = { TAPS: taps, ...(t ? {} : { AO: 1 }) }; this.mOut.needsUpdate = true; }
+    this.pr = this.fixed ?? Math.min(devicePixelRatio || 1, 3, Math.sqrt([isTouch ? 2.4e6 : 3.7e6, 1e6, 5.5e5][t] / (w * h))) * this.scale;
     this.r.setPixelRatio(this.pr); this.r.setSize(w, h, false);
     const W = Math.floor(w * this.pr), H = Math.floor(h * this.pr), T = THREE.HalfFloatType;
     this.rt?.depthTexture?.dispose(); this.rt?.dispose(); this.b1?.dispose(); this.b2?.dispose();
-    this.rt = new THREE.WebGLRenderTarget(W, H, { type: T, samples: 4 }); this.rt.depthTexture = new THREE.DepthTexture(W, H, THREE.UnsignedIntType);
-    this.a1?.dispose(); this.a2?.dispose(); this.a1 = new THREE.WebGLRenderTarget(Math.ceil(W / 2), Math.ceil(H / 2), { type: T, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.a2 = new THREE.WebGLRenderTarget(this.a1.width, this.a1.height, { type: T, depthBuffer: false });
+    this.rt = new THREE.WebGLRenderTarget(W, H, { type: T, samples: t ? 2 : 4 }); if (this.ao) this.rt.depthTexture = new THREE.DepthTexture(W, H, THREE.UnsignedIntType);
+    this.a1?.dispose(); this.a2?.dispose(); this.a1 = this.a2 = null; if (this.ao) { this.a1 = new THREE.WebGLRenderTarget(Math.ceil(W / 2), Math.ceil(H / 2), { type: T, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.a2 = new THREE.WebGLRenderTarget(this.a1.width, this.a1.height, { type: T, depthBuffer: false }); }
     const bw = Math.max(2, W >> 3), bh = Math.max(2, H >> 3);
     this.b1 = new THREE.WebGLRenderTarget(bw, bh, { type: T, depthBuffer: false }); this.b2 = this.b1.clone();
     this.cam.aspect = w / h; this.cam.fov = w < h ? 70 : 50; this.cam.updateProjectionMatrix();
   }
-  /** On slow devices step down a little, but only while that really makes frames faster (a phone that is simply capped at 30 fps keeps full sharpness). */
+  /** Steps down until the game runs smoothly: first sharpness, then the quality level. The level that worked is remembered for the next visit.
+   *  When nothing helps and frames sit at exactly 30 per second, the phone itself is holding them there (battery saver), so the picture goes back up. */
+  steps() { const s = []; for (let t = this.auto ? QUALITY.first : this.tier; t <= (this.auto ? 2 : this.tier); t++) s.push([t, 1], [t, .82]); s.push([s[s.length - 1][0], .68]); return s; }
   adapt(ms) {
-    if (this.lock || ms > 90) return; const a = this.ms ??= []; a.push(ms); if (a.length < 80) return;
-    const m = a.sort((x, y) => x - y)[40]; this.ms = [];
-    if (this.was) { if (m > this.was * .93) { this.level--; this.lock = true; this.resize(); return; } this.was = 0; }
-    if (m > 24 && this.level < 3) { this.was = m; this.level++; this.resize(); }
+    if (this.lock) return; const a = this.ms; a.push(Math.min(ms, 250)); if (a.length < 40) return;
+    const m = a.slice(10).sort((x, y) => x - y)[15]; this.ms = []; if (m < 21) { this.slow = 0; return; }
+    if (++this.slow < 2 && m < 40) return; this.slow = 1;
+    const S = this.steps(); let k = S.findIndex(([t, v]) => t === this.tier && v === this.scale); this.from ??= [k, m];
+    if (k < S.length - 1) k++; else { this.lock = true; if (Math.abs(m - 33.3) < 2 && Math.abs(this.from[1] - 33.3) < 2) k = this.from[0]; else return; }
+    this.use(...S[k]); this.onStep?.(this.tier);
   }
-  setLite(v) { this.lite = QUALITY.lite = v; this.level = 0; this.was = 0; this.lock = false; this.ms = []; this.resize(); }
+  use(tier, scale = 1) { this.tier = QUALITY.tier = tier; this.scale = scale; this.ms = []; this.resize(); }
+  /** 0 = automatic, 1 = HD, 2 = Medium, 3 = Low */
+  quality(v) { const auto = v === 0, t = auto ? Math.max(QUALITY.first, saved('autoTier') - 1) : v - 1; this.auto = auto; this.lock = false; this.slow = 0; this.from = undefined; if (t !== this.tier || this.scale !== 1) this.use(t); }
+  /** Prepares an object's shaders without stopping the game; it is shown once they are ready. */
+  warm(o) {
+    const r = this.r, was = r.getRenderTarget(); r.setRenderTarget(this.rt); const p = r.compileAsync(o, this.cam, this.scene); r.setRenderTarget(was); o.visible = false; const on = () => { o.visible = true; }; p.then(on, on); setTimeout(on, 1500);
+  }
   pass(m, out) { this.q.material = m; this.r.setRenderTarget(out); this.r.render(this.qs, this.qc); }
   /** Draws the scene upside down below the water level, for the wet mirror of banks, sky and car. `plane` is the water height, or null for dry worlds. */
   mirror() {
-    const y = this.plane, on = y != null && !this.lite && this.level < 2, r = this.r; U.uMirK.value = on ? 1 : 0; if (!on) return; if (isTouch && (this.odd = !this.odd) && this.mir) return;
+    const y = this.plane, on = y != null && this.tier === 0, r = this.r; U.uMirK.value = on ? 1 : 0; if (!on) return; if (isTouch && (this.odd = !this.odd) && this.mir) return;
     const w = Math.ceil(this.rt.width * .4), h = Math.ceil(this.rt.height * .4); if (this.mir?.width !== w || this.mir.height !== h) { this.mir?.dispose(); this.mir = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }); this.mc ??= new THREE.PerspectiveCamera(); }
     const c = this.cam, m = this.mc, V = THREE.Vector3; c.updateMatrixWorld(); const flip = v => (v.y = 2 * y - v.y, v), at = flip(new V(0, 0, -1).applyMatrix4(c.matrixWorld)), up = new V(0, 1, 0).applyQuaternion(c.quaternion); up.y *= -1; m.position.copy(flip(c.position.clone())); m.up.copy(up.negate()); m.lookAt(at); m.far = c.far; m.updateMatrixWorld(); m.projectionMatrix.copy(c.projectionMatrix);
     U.uMirM.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(m.projectionMatrix).multiply(m.matrixWorldInverse);
@@ -254,7 +280,7 @@ export class Stage {
   render() {
     this.mirror(); const r = this.r, u = this.mOut.uniforms;
     r.setRenderTarget(this.rt); r.render(this.scene, this.cam);
-    u.px.value.set(1 / this.rt.width, 1 / this.rt.height); u.aoK.value = this.ao ? 1 : 0; u.ao.value = this.a2.texture;
+    u.px.value.set(1 / this.rt.width, 1 / this.rt.height); u.ao.value = this.a2?.texture ?? null;
     if (this.ao) {
       const c = this.cam, m = this.mAO.uniforms, e = c.projectionMatrix.elements; m.d.value = this.rt.depthTexture; m.px.value.set(1 / this.rt.width, 1 / this.rt.height); m.pj.value.set(1 / e[0], 1 / e[5], e[10], e[14]); this.pass(this.mAO, this.a1);
       this.mAOb.uniforms.t.value = this.a1.texture; this.mAOb.uniforms.px.value.set(1 / this.a1.width, 1 / this.a1.height); this.pass(this.mAOb, this.a2);
