@@ -38,25 +38,36 @@ function bodyGeometry() {
   for (let j = 0; j <= NV; j++) { const p = j * (NU + 1), q = p + NU, v = new V3(n.getX(p) + n.getX(q), n.getY(p) + n.getY(q), n.getZ(p) + n.getZ(q)).normalize(); n.setXYZ(p, v.x, v.y, v.z); n.setXYZ(q, v.x, v.y, v.z); }
   return g;
 }
+/** Paint and matching bump map, seen from above: stripes, shut lines, vents, rivets, fine scratches and road dust. */
 function paint() {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 256; // stripes, edge lines and a little road dust
-  const g = c.getContext('2d'), X = x => (x + .5) * 1024;
-  g.fillStyle = '#0b52cc'; g.fillRect(0, 0, 1024, 256);
-  g.fillStyle = '#fbfbf6'; for (const s of [-1, 1]) { const a = X(s * .05), b = X(s * .165); g.fillRect(Math.min(a, b), 0, Math.abs(b - a), 256); }
-  for (let i = 0; i < 900; i++) { const y = Math.random(), k = y > .8 || y < .16 ? 1 : .25; g.fillStyle = `rgba(150,118,84,${(Math.random() * .16 * k).toFixed(3)})`; g.beginPath(); g.ellipse(Math.random() * 1024, y * 256, 1 + Math.random() * 7, .6 + Math.random() * 1.6, 0, 0, 7); g.fill(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  const W = 2048, H = 2048, mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; }, a = mk(), b = mk(), g = a.getContext('2d'), h = b.getContext('2d'), X = x => (x + .5) * W, Z = z => (.5 - z / 1.74) * H, R = Math.random;
+  g.fillStyle = '#0b52cc'; g.fillRect(0, 0, W, H); h.fillStyle = '#808080'; h.fillRect(0, 0, W, H);
+  for (const s of [-1, 1]) { const l = Math.min(X(s * .05), X(s * .165)), w = W * .115; g.fillStyle = '#fbfbf6'; g.fillRect(l, 0, w, H); g.fillStyle = '#fbfbf6'; for (const q of [l - 14, l + w + 8]) g.fillRect(q, 0, 6, H); }
+  const line = f => { h.strokeStyle = '#1c1c1c'; h.lineWidth = 7; h.beginPath(); f(h); h.stroke(); g.strokeStyle = 'rgba(4,10,30,.85)'; g.lineWidth = 4; g.beginPath(); f(g); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = 1.5; g.save(); g.translate(3, 3); g.beginPath(); f(g); g.stroke(); g.restore(); };
+  const box = (x0, z0, x1, z1, r) => line(c => c.roundRect(X(x0), Z(z1), X(x1) - X(x0), Z(z0) - Z(z1), r));
+  box(-.255, .47, .255, .80, 60); box(-.27, -.74, .27, -.30, 70); // boot and bonnet lids
+  for (const s of [-1, 1]) { line(c => { c.moveTo(X(s * .33), Z(-.2)); c.lineTo(X(s * .5), Z(-.2)); }); line(c => { c.moveTo(X(s * .33), Z(.24)); c.lineTo(X(s * .5), Z(.24)); });
+    for (let i = 0; i < 6; i++) { const x = X(s * .21) - 32, y = Z(.52 + i * .022); g.fillStyle = '#060a14'; g.beginPath(); g.roundRect(x, y, 64, 9, 5); g.fill(); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x + 4, y + 10, 56, 2); h.fillStyle = '#101010'; h.fillRect(x, y, 64, 9); h.fillStyle = '#d0d0d0'; h.fillRect(x, y - 7, 64, 6); } }
+  for (const [x, z] of [[-.235, .49], [.235, .49], [-.235, .78], [.235, .78], [-.245, -.33], [.245, -.33], [-.245, -.71], [.245, -.71]]) { const u = X(x), v = Z(z), q = g.createRadialGradient(u - 2, v - 3, 0, u, v, 9); q.addColorStop(0, '#fff'); q.addColorStop(.7, '#9aa3ab'); q.addColorStop(1, '#30363c'); g.fillStyle = q; g.beginPath(); g.arc(u, v, 9, 0, 7); g.fill(); g.fillStyle = '#222'; g.fillRect(u - 6, v - 1, 12, 2); h.fillStyle = '#e0e0e0'; h.beginPath(); h.arc(u, v, 9, 0, 7); h.fill(); }
+  for (let i = 0; i < 260; i++) { const x = R() * W, y = R() * H, l = 10 + R() * 70, t = R() * 6; g.strokeStyle = `rgba(255,255,255,${(.03 + R() * .10).toFixed(3)})`; g.lineWidth = .7 + R(); g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(t) * l, y + Math.sin(t) * l); g.stroke(); }
+  for (let i = 0; i < 5200; i++) { const y = R(), k = y > .84 || y < .10 ? 1 : .22; g.fillStyle = `rgba(150,118,84,${(R() * .30 * k).toFixed(3)})`; g.beginPath(); g.ellipse(R() * W, y * H, .8 + R() * 5, .8 + R() * 3, R() * 3, 0, 7); g.fill(); }
+  return [a, b].map((c, i) => { const t = new THREE.CanvasTexture(c); t.colorSpace = i ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = 16; return t; });
 }
+function plate() { const c = document.createElement('canvas'); c.width = 512; c.height = 192; const g = c.getContext('2d'); g.fillStyle = '#ffc914'; g.fillRect(0, 0, 512, 192); g.strokeStyle = '#16181c'; g.lineWidth = 9; g.beginPath(); g.roundRect(14, 14, 484, 164, 22); g.stroke(); g.fillStyle = '#16181c'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 112px "Baloo Da 2","Noto Sans Bengali",sans-serif'; g.fillText('খেলনা ১', 256, 106); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t; }
+/** Woven cloth, used as a bump map. */
+function weave() { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const o = (x + y) % 2, k = o ? g.createLinearGradient(x * 8, 0, x * 8 + 8, 0) : g.createLinearGradient(0, y * 8, 0, y * 8 + 8); k.addColorStop(0, '#333'); k.addColorStop(.5, o ? '#fff' : '#ccc'); k.addColorStop(1, '#333'); g.fillStyle = k; g.fillRect(x * 8, y * 8, 8, 8); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 3); t.anisotropy = 8; return t; }
 
 /** Builds one of the cars in the garage (see vehicles.js); the blue buggy is made here. */
 export function buildCar(kind = 'buggy') {
   const P = o => patch(new THREE.MeshPhysicalMaterial({ envMapIntensity: 1.35, ...o }));
+  const pt = kind === 'buggy' ? paint() : [], wv = weave();
   const M = {
-    body: P({ map: paint(), roughness: .32, clearcoat: 1, clearcoatRoughness: .07 }),
+    body: P({ map: pt[0] ?? null, bumpMap: pt[1] ?? null, bumpScale: 1.6, roughness: .32, clearcoat: 1, clearcoatRoughness: .07 }),
     red: P({ color: 0xd3101c, roughness: .3, clearcoat: .8 }), chrome: P({ color: 0xe8edf0, metalness: 1, roughness: .16 }),
     white: P({ color: 0xf4f3ec, roughness: .4 }), black: P({ color: 0x0b0b0c, roughness: .55 }), tyre: P({ color: 0x17171a, roughness: .88 }),
     amber: P({ color: 0xff8400, roughness: .2, clearcoat: 1, emissive: 0x9a3c00, envMapIntensity: .7 }), rlamp: P({ color: 0xe01010, roughness: .2, emissive: 0x700000 }),
-    skin: P({ color: 0xe2b48e, roughness: .6 }), vest: P({ color: 0xd0151a, roughness: .7 }), shirt: P({ color: 0xefe6d6, roughness: .8 }),
-    teal: P({ color: 0x0f8fd0, roughness: .55 }), lime: P({ color: 0x2fc45a, roughness: .55 }),
+    skin: P({ color: 0xe2b48e, roughness: .6 }), vest: P({ color: 0xd0151a, roughness: .8, bumpMap: wv, bumpScale: 1.5 }), shirt: P({ color: 0xefe6d6, roughness: .9, bumpMap: wv, bumpScale: 1.5 }), hair: P({ color: 0x3a2010, roughness: .7 }), strap: P({ color: 0x3b2a1c, roughness: .65 }),
+    teal: P({ color: 0x0f8fd0, roughness: .8, bumpMap: wv, bumpScale: 1.2 }), lime: P({ color: 0x2fc45a, roughness: .8, bumpMap: wv, bumpScale: 1.2 }),
   };
   const bucket = new Map(), m4 = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion();
   const add = (list, mat, g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) => {
@@ -71,7 +82,15 @@ export function buildCar(kind = 'buggy') {
 
   const spec = kind === 'buggy' ? { seat: [0, .5, .12], hc: .35, wheels: [-.53, .53].flatMap(z => [-1, 1].map(s => [s * .425, z, .212, z < 0, 'tyre', 1])) } : BUILD[kind]({ M, P, A, tube, cyl, sph, bake, add });
   if (kind === 'buggy') {
-  A(M.body, bodyGeometry());
+  const bg = bodyGeometry(), top = (x, z) => { const p = bg.attributes.position; let k = 0, e = 9; for (let i = 0; i < p.count; i++) { if (p.getY(i) < .34) continue; const d = Math.hypot(p.getX(i) - x, p.getZ(i) - z); if (d < e) { e = d; k = i; } } return p.getY(k); };
+  A(M.body, bg.clone());
+  // plate, badge, boot handle and hinges, lamp rims, filler cap, wing mirrors
+  A(P({ map: plate(), roughness: .4, clearcoat: .5 }), new THREE.PlaneGeometry(.20, .075), 0, .243, .909, -.12); A(M.black, new THREE.BoxGeometry(.212, .086, .06), 0, .243, .878, -.12); for (const s of [-1, 1]) for (const q of [-1, 1]) A(M.chrome, cyl(.006, .006, .006, 10), s * .092, .243 + q * .029, .911 - q * .003, PI / 2);
+  A(M.chrome, tube([[-.05, top(-.05, .76) - .004, .76], [-.04, top(0, .76) + .018, .765], [.04, top(0, .76) + .018, .765], [.05, top(.05, .76) - .004, .76]], .007, false, 24));
+  for (const s of [-1, 1]) { A(M.chrome, new THREE.BoxGeometry(.05, .012, .04), s * .16, top(s * .16, .475) + .003, .475); A(M.chrome, cyl(.008, .008, .056, 10), s * .16, top(s * .16, .455) + .006, .455, 0, 0, PI / 2);
+    A(M.chrome, new THREE.TorusGeometry(.032, .006, 8, 24), s * .315, .40, .778); for (const y of [.235, .29]) A(M.black, cyl(.007, .007, .006, 6), s * .25, y, .876, PI / 2);
+    A(M.chrome, cyl(.006, .006, .08, 8), s * .345, .61, -.17, 0, 0, -s * .5); A(M.red, sph(.034), s * .372, .65, -.17, 0, 0, 0, 1, .75, .5); A(M.chrome, sph(.028), s * .372, .65, -.158, 0, 0, 0, 1, .75, .35); }
+  A(M.chrome, cyl(.030, .033, .016, 24), .31, top(.31, .30) + .004, .33); A(M.black, new THREE.TorusGeometry(.020, .003, 6, 20), .31, top(.31, .30) + .013, .33, PI / 2);
   A(M.black, new THREE.BoxGeometry(.7, .1, 1.35), 0, .17, 0);
   A(M.red, tube([[-.3, .575, -.2], [-.31, .585, .1], [-.3, .585, .34], [0, .605, .385], [.3, .585, .34], [.31, .585, .1], [.3, .575, -.2], [0, .59, -.26]], .017, true, 70)); // cockpit trim
   A(M.red, tube([[-.35, .60, .40], [-.2, .605, .425], [.2, .605, .425], [.35, .60, .40]], .022)); // rear bar
@@ -112,10 +131,12 @@ export function buildCar(kind = 'buggy') {
   // wheels
   const wl = new Map(), W = (mat, g, ...t) => add(wl, mat, g, ...t);
   const prof = [[.105, -.08], [.17, -.085], [.196, -.074], [.207, -.052], [.209, 0], [.207, .052], [.196, .074], [.17, .085], [.105, .08]].map(p => new THREE.Vector2(...p));
-  W(M.tyre, new THREE.LatheGeometry(prof, 40), 0, 0, 0, 0, 0, PI / 2);
-  for (let i = 0; i < 26; i++) { const a = i / 26 * PI * 2; for (const s of [-1, 1]) W(M.tyre, new THREE.BoxGeometry(.075, .02, .024), s * .042, Math.cos(a + s * .06) * .211, Math.sin(a + s * .06) * .211, a, s * .35, 0); }
+  W(M.tyre, new THREE.LatheGeometry(prof, 64), 0, 0, 0, 0, 0, PI / 2);
+  for (let i = 0; i < 28; i++) { const a = i / 28 * PI * 2, at = (g, x, o, r, ry = 0) => W(M.tyre, g, x, Math.cos(a + o) * r, Math.sin(a + o) * r, a + o, ry, 0);
+    for (const s of [-1, 1]) { at(new THREE.BoxGeometry(.036, .02, .030), s * .062, s * .05, .211, s * .3); at(new THREE.BoxGeometry(.026, .02, .021), s * .021, s * .05 + .11, .212, s * .5); at(new THREE.BoxGeometry(.014, .034, .018), s * .080, s * .05, .188); at(new THREE.BoxGeometry(.004, .028, .004), s * .0855, .05, .150); } } // chunky tread, shoulder lugs, sidewall ribs
+  for (const s of [-1, 1]) for (const r of [.134, .166]) W(M.tyre, new THREE.TorusGeometry(r, .0035, 6, 48), s * .0845, 0, 0, 0, PI / 2);
   for (const s of [-1, 1]) {
-    W(M.chrome, new THREE.TorusGeometry(.108, .012, 8, 32), s * .075, 0, 0, 0, PI / 2); W(M.chrome, cyl(.03, .034, .04), s * .065, 0, 0, 0, 0, PI / 2);
+    W(M.chrome, new THREE.TorusGeometry(.108, .012, 8, 32), s * .075, 0, 0, 0, PI / 2); W(M.chrome, cyl(.03, .034, .04), s * .065, 0, 0, 0, 0, PI / 2); W(M.red, cyl(.018, .018, .01), s * .088, 0, 0, 0, 0, PI / 2); for (let i = 0; i < 6; i++) { const a = (i + .5) / 6 * PI * 2; W(M.black, cyl(.006, .006, .01, 6), s * .078, Math.cos(a) * .088, Math.sin(a) * .088, 0, 0, PI / 2); }
     for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; W(M.chrome, new THREE.BoxGeometry(.018, .1, .024), s * .06, Math.cos(a) * .058, Math.sin(a) * .058, a); }
   }
   W(M.black, cyl(.104, .104, .09), 0, 0, 0, 0, 0, PI / 2);
@@ -130,6 +151,10 @@ export function buildCar(kind = 'buggy') {
   D(M.black, sph(.01), -.028, .36, -.071); D(M.black, sph(.01), .028, .36, -.071);
   for (let i = 0; i < 6; i++) D(i % 2 ? M.lime : M.teal, new THREE.SphereGeometry(.084, 6, 12, i * PI / 3, PI / 3, 0, PI * .5), 0, .362, 0, -.16, 0, 0);
   D(M.teal, new THREE.TorusGeometry(.081, .011, 8, 28), 0, .366, 0, PI / 2 - .16); D(M.red, sph(.016), 0, .45, .012);
+  for (let i = 0; i < 3; i++) D(M.shirt, new THREE.TorusGeometry(.0848, .0014, 5, 40, PI), 0, .362, 0, 0, i * PI / 3 + .1, 0); // cap seams
+  D(M.teal, new THREE.CylinderGeometry(.075, .082, .010, 28, 1, false, PI * .62, PI * .76), 0, .372, -.040, .16, 0, 0, 1, 1, 1.25);
+  D(M.hair, new THREE.SphereGeometry(.082, 28, 16, PI, PI, PI * .45, PI * .27), 0, .350, .004, 0, PI, 0); for (let i = 0; i < 13; i++) { const a = (i / 12 - .5) * 2.7; D(M.hair, new THREE.ConeGeometry(.013, .045, 6), Math.sin(a) * .073, .303 + Math.abs(a) * .012, Math.cos(a) * .073 + .003, PI + .15, 0, Math.sin(a) * .2); }
+  for (const s of [-1, 1]) { D(M.strap, new THREE.TorusGeometry(.089, .008, 6, 30, PI * 1.05), s * .042, .13, 0, 0, PI / 2, 0, .9, 1.62, 1); D(M.chrome, new THREE.BoxGeometry(.02, .016, .006), s * .042, .17, .080, .2, 0, 0); } D(M.strap, new THREE.TorusGeometry(.0935, .009, 6, 36), 0, .078, 0, PI / 2, 0, 0, 1.06, .84, 1);
   const driver = bake(dl); driver.position.set(...spec.seat); driver.scale.setScalar(spec.sc ?? 1);
   const limbs = [];
   for (const s of [-1, 1]) {

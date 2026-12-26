@@ -5,7 +5,7 @@ def L(n,c=5,**q):
     o={a:q.pop(a) for a in('rough','trans','bump','tint','var') if a in q};m=mat_leaf(n,**o);return [leaf(f'{n}{i}',m,bend=q.get('bend',.6)*rr(.5,1.5),cup=q.get('cup',.35)*rr(.4,1.3),wave=q.get('wave',.05),twist=q.get('tw',.4),seed=i) for i in range(c)]
 pk=lambda a:a[int(R.random()*len(a))]
 if W in('tomleaf','backdrop'):
-    lf=L('tomato',6,bend=.75,cup=.35,wave=.05,rough=.4,bump=.02)+L('tomato2',5,bend=.9,cup=.4,wave=.055,rough=.4,bump=.02);st=mat('st',(.16,.26,.05),.5)
+    lf=L('tomato',5,bend=.75,cup=.35,wave=.05,rough=.52,bump=.016)+L('tomato2',4,bend=.9,cup=.4,wave=.055,rough=.52,bump=.016)+L('tomato3',4,bend=.8,cup=.35,wave=.05,rough=.52,bump=.016);st=mat('st',(.16,.26,.05),.5)
     def comp(p,d,s):
         d=V(d).normalized();e=V(p)+d*s*.72+V((0,0,-s*.26));m=V(p)+d*s*.45+V((0,0,s*.05));C=bez(p,m,e,16);tube(C,.013*s,.005*s,st,6)
         def lfl(i,sg,z):
@@ -71,14 +71,16 @@ if W=='reeds':
             for i,s in enumerate((-1,0,1)):v.append(p+X*ww*s+(Z*(1-(1-t)*0) if s==0 else V((0,0,0))));uv.append((i/2,t*h))
             if j<n:
                 for i in range(2):q=j*3+i;f.append((q,q+1,q+4,q+3))
-            if j>3 and R.random()<.30:put(ds,p+X*ww*rr(-1,1)+V((0,-.004,0)),(0,1,0),(0,0,1),rr(.0011,.0030))
+            if j>3 and R.random()<.09:put(ds,p+X*ww*rr(-1,1)+V((0,-.004,0)),(0,1,0),(0,0,1),rr(.0011,.0030))
         bpy.context.scene.collection.objects.link(bpy.data.objects.new('b',mesh('b',v,f,uv,m)))
     for q in range(30):
         x=rr(-.17,.17);blade(x,rr(-.12,.12),rr(.45,1.02),x*1.1+rr(-.25,.25),rr(.018,.042),pk(ms),rr(0,1.0))
     for q in range(40):
         x=rr(-.2,.2);blade(x,rr(-.12,.12),rr(.25,.7),x*1.3+rr(-.4,.4),rr(.006,.014),pk(ms),rr(.4,1.4))
     for x,z in((-.09,.84),(.12,.72)):
-        tube(bez((x*.4,0,0),(x*.6,0,.5),(x,0,z+.10),20),.006,.003,st);tube([(x-.001,0,z-.06),(x,-.0,z-.052),(x,0,z+.045),(x,0,z+.053)],.017,.0165,cat,14)
+        tube(bez((x*.4,0,0),(x*.6,0,.5),(x,0,z+.10),20),.006,.003,st);tube([(x-.001,0,z-.06),(x,-.0,z-.052),(x,0,z+.045),(x,0,z+.053)],.017,.0165,cat,20)
+        cb=bpy.data.meshes.new('cb');bm=bmesh.new();bmesh.ops.create_uvsphere(bm,u_segments=20,v_segments=12,radius=1);bm.to_mesh(cb);cb.materials.append(cat);cb.polygons.foreach_set('use_smooth',[True]*len(cb.polygons))
+        for zz in(z-.06,z+.053):put(cb,(x,0,zz),(0,0,1),(0,-1,0),.017,sx=.017)
 if W=='backdrop': # wall of tomato plants, repeats sideways
     light(top=.9,sun=4,sdir=(-.5,-.6,1),ang=6);w=4.;cam(w,w,(int(2048*k),)*2);red=mat('red',(.72,.035,.012),.22,Coat_Weight=.6);gr=mat('gr',(.25,.36,.06),.25);bam=mat('bam',(.42,.27,.12),.6,noise=((.6,.42,.2),9,.01));import bmesh;ds=bpy.data.meshes.new('d');bm=bmesh.new();bmesh.ops.create_uvsphere(bm,u_segments=24,v_segments=16,radius=1);bm.to_mesh(ds);[setattr(p,'use_smooth',True) for p in ds.polygons];dg=ds.copy();ds.materials.append(red);dg.materials.append(gr);dk=mat('dk',(.012,.022,.006),1)
     bpy.context.scene.collection.objects.link(bpy.data.objects.new('bk',mesh('bk',[(-9,1.5,-3),(9,1.5,-3),(9,1.5,9),(-9,1.5,9)],[(0,1,2,3)],None,dk)))

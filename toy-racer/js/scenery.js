@@ -1,7 +1,9 @@
 // The two worlds around the track, built as recycled chunks.
-import { THREE, MAT, TEX, rnd, rr, pick, patch } from './core.js';
+import { THREE, MAT, QUALITY, TEX, rnd, rr, pick, patch } from './core.js';
 import { G, mtx, inst, tint, beam, mergeGeometries, noise } from './props.js';
 const PI = Math.PI, LEN = 26, COUNT = 10;
+const lod = (n, o) => { o.name = n; return o; }; // 'hi' parts are drawn close to the car, 'lo' parts further away
+const detail = (c, d) => { const a = c.userData.i * LEN - d, hi = a < (QUALITY.lite ? 12 : 46) && a > -34; if (c.userData.hi !== hi) { c.userData.hi = hi; for (const o of c.children) if (o.name) o.visible = (o.name === 'hi') === hi; } };
 
 function sky(tex, tintHex, k = 1) {
   const g = new THREE.SphereGeometry(200, 40, 20, 0, PI * 2, 0, PI * .56), m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { t: { value: tex }, k: { value: k }, c: { value: new THREE.Color(tintHex) } }, vertexShader: 'varying vec2 u; void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform sampler2D t; uniform float k; uniform vec3 c; varying vec2 u; void main(){ gl_FragColor=vec4(texture2D(t,vec2(u.x*2.,u.y)).rgb*c*k,1.);}' });
@@ -29,14 +31,15 @@ export class Greenhouse {
     const g = new THREE.Group(), floor = new THREE.Mesh(new THREE.PlaneGeometry(30, LEN), MAT.paving); floor.geometry.rotateX(-PI / 2); { const u = floor.geometry.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * 3.4, u.getY(i) * LEN / 8.8); }
     floor.position.set(0, this.floorY, -LEN / 2); floor.receiveShadow = true; g.add(floor);
     for (const s of [-1, 1]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(LEN, 18), this.wallMat); w.rotation.y = -s * PI / 2; w.position.set(s * 10.4, 3, -LEN / 2); g.add(w); }
-    const leaf = [], lc = [], tom = [], tc = [], pole = [], cal = [], big = [], bc = [], str = [];
+    const near = [[], [], []], nc = [[], [], []], leaf = [], lc = [], tom = [], tc = [], pole = [], cal = [], big = [], bc = [], str = [];
     for (const s of [-1, 1]) {
-      for (let i = 0; i < 190; i++) { const layer = rnd(), x = s * (6.3 + layer * 3.3 + rr(0, .5)), y = rr(-6, 12.5 - (1 - layer) * 4.5), z = -rr(0, LEN), sz = rr(2.5, 4.1); leaf.push(mtx(x, y - sz * .35, z, sz, -s * rr(.1, 1.35) + (rnd() < .3 ? s * .9 : 0), rr(-.25, .35), rr(-.6, .6))); lc.push(tint(.3 + .5 * (1 - layer), .75 + .5 * (1 - layer))); }
+      for (let i = 0; i < 165; i++) { const layer = Math.sqrt(i / 165), x = s * (6.3 + layer * 3.3 + rr(0, .5)), y = rr(-6, 12.5 - (1 - layer) * 4.5), z = -rr(0, LEN), sz = rr(2.5, 4.1); leaf.push(mtx(x, y - sz * .35, z, sz, -s * rr(.1, 1.35) + (rnd() < .3 ? s * .9 : 0), rr(-.25, .35), rr(-.6, .6))); lc.push(tint(.3 + .5 * (1 - layer), .75 + .5 * (1 - layer))); }
+      for (let i = 0; i < 66; i++) { const x = s * rr(6.1, 7.3), y = i < 50 ? rr(-3, 6.5) : rr(-5.5, 11), z = -rr(0, LEN); near[i % 3].push(mtx(x, y, z, rr(1.5, 2.5), -s * PI / 2 + rr(-.8, .8), rr(-.3, .35), rr(-.25, .25))); nc[i % 3].push(tint(.75, 1.25)); }
       for (let i = 0; i < 12; i++) { const x = s * rr(6.0, 7.6), y = rr(-4, 9), z = -rr(0, LEN), sz = rr(1.2, 2); big.push(mtx(x, y - sz * .5, z, sz, -s * rr(.2, 1.2), rr(0, .5), rr(-.5, .5))); bc.push(tint(.8, 1.15)); }
-      for (let i = 0; i < 13; i++) { const x = s * rr(5.9, 7.7), y = rr(-3, 9.5), z = -rr(0, LEN), n = 2 + Math.floor(rnd() * 4), un = rnd() < .28; for (let k = 0; k < n; k++) { const q = rr(.24, .36), X = x + rr(-.35, .35), Y = y - k * .3, Z = z + rr(-.35, .35); tom.push(mtx(X, Y, Z, q)); tc.push(un ? new THREE.Color(.2, 10, 4) : new THREE.Color(1, rr(.8, 2), 1)); cal.push(mtx(X, Y, Z, q, rnd() * 6)); } }
+      for (let i = 0; i < 13; i++) { const x = s * rr(5.9, 7.7), y = rr(-3, 9.5), z = -rr(0, LEN), n = 2 + Math.floor(rnd() * 4), un = rnd() < .28; for (let k = 0; k < n; k++) { const q = rr(.24, .36), X = x + rr(-.35, .35), Y = y - k * .3, Z = z + rr(-.35, .35); tom.push(mtx(X, Y, Z, q)); tc.push(un ? new THREE.Color(.25, 6.5, 2.4) : new THREE.Color(1, rr(.8, 2), 1)); cal.push(mtx(X, Y, Z, q, rnd() * 6)); } }
       for (let i = 0; i < 7; i++) { const x = s * rr(6.2, 7.9), z = -(i + rnd()) * LEN / 7; pole.push(mtx(x, this.floorY, z, rr(.8, 1.2), 0, rr(-.03, .03), rr(-.03, .03), 20)); str.push(mtx(x + rr(-.6, .6), this.floorY, z + 1.4, 1, 0, 0, rr(-.02, .02), 20)); }
     }
-    g.add(inst(G.vine, MAT.tomleaf, leaf, { colors: lc, receive: false }), inst(G.big, MAT.heart, big, { colors: bc, receive: false }), inst(G.tomS, MAT.tomato, tom, { colors: tc, receive: false }), inst(G.calyxS, MAT.calyx, cal, { receive: false }), inst(G.pole, MAT.bamboo, pole, { receive: false }), inst(G.string, MAT.wicker, str, { receive: false }));
+    g.add(inst(G.vine, MAT.tomleaf, leaf, { colors: lc, receive: false }), inst(G.big, MAT.heart, big, { colors: bc, receive: false }), lod('hi', inst(G.tomN, MAT.tomatoS, tom, { colors: tc, receive: false })), lod('lo', inst(G.tomS, MAT.tomatoS, tom, { colors: tc, receive: false })), lod('hi', inst(G.calyxS, MAT.sepal, cal, { receive: false })), ...near.map((l, i) => lod('hi', inst(G.sprigs[i], MAT.heart, l, { colors: nc[i], receive: true }))), inst(G.pole, MAT.bamboo, pole, { receive: false }), inst(G.string, MAT.wicker, str, { receive: false }));
     // glass roof frame
     const T = [], tube = (a, b, r) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), c = new THREE.CylinderGeometry(r, r, A.distanceTo(B), 6); c.translate(0, A.distanceTo(B) / 2, 0); const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); c.applyQuaternion(q); c.translate(...a); T.push(c); };
     for (const s of [-1, 1]) {
@@ -50,7 +53,7 @@ export class Greenhouse {
     return g;
   }
   reset() { this.items.forEach((c, i) => c.userData.i = i - 3); }
-  update(d) { for (const c of this.items) { while ((c.userData.i + 1) * LEN < d - 66) c.userData.i += COUNT; c.position.z = -c.userData.i * LEN; } this.end.position.set(0, 4, -d - 146); this.back.position.set(0, 4, -d + 66); this.sky.position.set(0, -6, -d); }
+  update(d) { for (const c of this.items) { while ((c.userData.i + 1) * LEN < d - 66) c.userData.i += COUNT; c.position.z = -c.userData.i * LEN; detail(c, d); } this.end.position.set(0, 4, -d - 146); this.back.position.set(0, 4, -d + 66); this.sky.position.set(0, -6, -d); }
 }
 
 export class Creek {
@@ -65,19 +68,20 @@ export class Creek {
     for (let i = 0; i < COUNT; i++) { const c = protos[i % 3].clone(); c.userData.i = i - 3; this.items.push(c); this.root.add(c); }
   }
   chunk() {
-    const g = new THREE.Group(), reed = [], rc = [], cup = [], clo = [], cc = [], rocks = [[], [], [], []], bh = (x, z) => -1.5 + Math.max(0, Math.abs(x) - 5.6) * .62 + noise(x * .5, 1, z * .5) * .35;
+    const bl = [[], []], bc = [[], []], g = new THREE.Group(), reed = [], rc = [], cup = [], clo = [], cc = [], rocks = [[], [], [], []], bh = (x, z) => -1.5 + Math.max(0, Math.abs(x) - 5.6) * .62 + noise(x * .5, 1, z * .5) * .35;
     for (const s of [-1, 1]) {
       const b = new THREE.PlaneGeometry(20, LEN + .1, 26, 30).rotateX(-PI / 2), p = b.attributes.position, u = b.attributes.uv; for (let i = 0; i < p.count; i++) { const x = s * 15 + p.getX(i), z = p.getZ(i); const e = Math.abs(z) > LEN / 2 - .2 ? 0 : 1; p.setXYZ(i, x, -1.5 + Math.max(0, Math.abs(x) - 5.6) * .62 + noise(x * .5, 1, z * .5) * .35 * e, z); u.setXY(i, x / 5, z / 5.2); } b.computeVertexNormals(); const m = new THREE.Mesh(b, MAT.moss); m.position.z = -LEN / 2; m.receiveShadow = true; g.add(m);
       for (let i = 0; i < 74; i++) { const x = s * (6.1 + rnd() ** 1.4 * 9), z = -rr(0, LEN), h = rr(4.2, 8.2); reed.push(mtx(x, bh(x, z) - .2, z, h, rr(-.7, .7), rr(-.08, .12), -s * rr(-.05, .16))); rc.push(tint(.45, 1)); }
+      for (let i = 0; i < 40; i++) { const x = s * rr(5.3, 8.2), z = -rr(0, LEN); bl[i % 2].push(mtx(x, bh(x, z) - .15, z, rr(2.4, 4.6), rnd() * 6, rr(-.1, .1), rr(-.1, .1))); bc[i % 2].push(tint(.7, 1.25)); }
       for (let i = 0; i < 9; i++) { const x = s * rr(5.6, 10), z = -rr(0, LEN), h = rr(1.6, 3.2); cup.push(mtx(x, bh(x, z) - .1, z, h, rr(-.5, .5), rr(-.1, .25), rr(-.2, .2))); }
       for (let i = 0; i < 34; i++) { const x = s * rr(4.9, 7.8), z = -rr(0, LEN); clo.push(mtx(x, bh(x, z) - .1, z, rr(.8, 1.7), rnd() * 6, rr(-.2, .3), 0)); cc.push(tint(.65, 1.1)); }
       for (let i = 0; i < 26; i++) { const x = s * (4.7 + rnd() ** 1.6 * 3.6), z = -rr(0, LEN), r = rr(.35, 1.25); rocks[i % 4].push(mtx(x, -1.25 + Math.max(0, Math.abs(x) - 5.6) * .4, z, r, rnd() * 6, rr(-.3, .3), rr(-.3, .3))); }
     }
     for (let i = 0; i < 9; i++) rocks[i % 4].push(mtx(rr(-4.6, 4.6), -1.75, -rr(0, LEN), rr(.35, .75), rnd() * 6));
-    g.add(inst(G.reed, MAT.reeds, reed, { colors: rc, receive: false }), inst(G.cup, MAT.cup, cup, { receive: false }), inst(G.clover, MAT.clover, clo, { colors: cc, receive: false })); rocks.forEach((l, i) => g.add(inst(G.rocksM[i], MAT.stone, l))); return g;
+    g.add(inst(G.reed, MAT.reeds, reed, { colors: rc, receive: false }), inst(G.cup, MAT.cup, cup, { receive: false }), ...bl.map((l, i) => lod('hi', inst(G.blades[i], MAT.heart, l, { colors: bc[i], receive: true }))), inst(G.clover, MAT.clover, clo, { colors: cc, receive: false })); rocks.forEach((l, i) => g.add(inst(G.rocksM[i], MAT.stone, l))); return g;
   }
   reset() { this.items.forEach((c, i) => c.userData.i = i - 3); }
-  update(d) { for (const c of this.items) { while ((c.userData.i + 1) * LEN < d - 66) c.userData.i += COUNT; c.position.z = -c.userData.i * LEN; } this.sky.position.set(0, -18, -d); this.bed.position.z = -Math.floor(d / (200 / 38)) * (200 / 38) - 48; this.water.position.z = -d - 48; this.wn.offset.y = (d % 1000) * .152; }
+  update(d) { for (const c of this.items) { while ((c.userData.i + 1) * LEN < d - 66) c.userData.i += COUNT; c.position.z = -c.userData.i * LEN; detail(c, d); } this.sky.position.set(0, -18, -d); this.bed.position.z = -Math.floor(d / (200 / 38)) * (200 / 38) - 48; this.water.position.z = -d - 48; this.wn.offset.y = (d % 1000) * .152; }
 }
 /** Rain streaks that wrap around the camera. */
 export class Rain {

@@ -171,9 +171,9 @@ function visual(dt) {
   // sun follows the car, snapped to whole texels so shadows do not shimmer
   const S = U.uSun.value, st = 40 / s.sun.shadow.mapSize.x * 2, cx = Math.round(C.x / st) * st, cz = Math.round((-C.d - 7 + 13 * fl) / st) * st; s.sun.target.position.set(cx, 0, cz); s.sun.position.set(cx + S.x * 34, S.y * 34, cz + S.z * 34);
   const L = W.light; s.scene.environmentIntensity = L.envI * (1 - low * .5); s.hemi.intensity = L.hemiI * (1 - low * .4); s.sun.intensity = L.sunI * (1 - low * .3);
-  W.update(C.d); if (rain.o.visible) { rain.o.material.uniforms.t.value = G.t; rain.update(G.t, s.cam, low > .5 ? 0 : 1 - 2 * fl, .92 - .84 * fl); if (rnd() < dt * 40) { const x = C.x + rr(-4, 4), d = C.d + rr(-2, 14), h = track.hit(x, d); if (h && low < .3) for (let i = 0; i < 3; i++) fx.emit(x, h.y + .02, -d, rr(-.6, .6), rr(.6, 1.5), rr(-.6, .6), .035, .25, [.85, .92, 1], .6, .5, 9); } if (rnd() < dt * .045) { s.flash = calm ? 0 : .22; snd.noise(120, 2.4, .5, 'lowpass', .5, .5); } }
+  W.update(C.d); if (rain.o.visible) { rain.o.material.uniforms.t.value = G.t; rain.update(G.t, s.cam, low > .5 ? 0 : 1 - 2 * fl, .92 - .84 * fl); if (rnd() < dt * 40) { const x = C.x + rr(-4, 4), d = C.d + rr(-2, 14), h = track.hit(x, d); if (h && low < .3) for (let i = 0; i < 3; i++) fx.emit(x, h.y + .02, -d, rr(-.6, .6), rr(.6, 1.5), rr(-.6, .6), .035, .25, [.85, .92, 1], .6, .5, 9); } if (rnd() < dt * .045) { s.flash = calm ? 0 : .22; setTimeout(() => snd.thunder(), 450); } }
   else if (rnd() < dt * .35) snd.bird();
-  s.flash = damp(s.flash, 0, 7, dt); fx.update(dt, s.h * s.pr); snd.eng = CARS[G.car].snd; snd.drive(C.v, C.air, C.kind, G.mode === 'play' || G.mode === 'finish');
+  s.flash = damp(s.flash, 0, 7, dt); fx.update(dt, s.h * s.pr); snd.eng = CARS[G.car].snd; { let w = 0; for (const o of track.O) if (o.water) w = Math.max(w, smooth(1 - Math.abs(o.d - C.d) / 16)); snd.drive(C.v, C.air, C.kind, G.mode === 'play' || G.mode === 'finish', clamp((Math.abs(C.steer) - .72) * 3.4, 0, 1) * smooth(Math.abs(C.vx) / 5), w); }
 }
 const H = 1 / 120; let acc = 0, last = 0;
 function tick(dt) {
@@ -222,6 +222,7 @@ function controls() {
   const keys = {}; const upd = () => { inp.key = ((keys.ArrowRight || keys.KeyD) ? 1 : 0) - ((keys.ArrowLeft || keys.KeyA) ? 1 : 0); };
   addEventListener('keydown', e => { keys[e.code] = 1; upd(); if (e.repeat) return; if (e.code === 'Space' || e.code === 'Enter') { if (document.activeElement?.tagName === 'BUTTON') return; if (G.mode === 'title' || G.mode === 'over') newGame(); else if (G.mode === 'pause') go('play'); e.preventDefault(); } if (G.mode === 'garage') { if (e.code === 'ArrowLeft') garageMove(-1); if (e.code === 'ArrowRight') garageMove(1); if (e.code === 'Escape') garageBack(); } if (e.code === 'Escape' || e.code === 'KeyP') pause(); if (e.code.startsWith('Arrow')) e.preventDefault(); });
   addEventListener('keyup', e => { keys[e.code] = 0; upd(); }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; upd(); pause(true); }); document.addEventListener('visibilitychange', () => document.hidden && pause(true));
+  const hd = v => { stage.setLite(!v); $('hd').textContent = v ? 'ছবি: HD' : 'ছবি: দ্রুত'; $('hd').setAttribute('aria-pressed', v); }; if (store.get('lite')) hd(false); $('hd').onclick = () => { const v = !stage.lite; store.set('lite', +v); hd(!v); };
   $('play').onclick = $('again').onclick = newGame; $('toG').onclick = $('toG2').onclick = garage; $('gPrev').onclick = () => garageMove(-1); $('gNext').onclick = () => garageMove(1); $('gGo').onclick = garageGo; $('gBack').onclick = garageBack; $('resume').onclick = () => { snd.init(); go('play'); }; $('restart').onclick = newGame; $('pauseB').onclick = () => pause(); $('mute').onclick = () => { snd.mute(snd.on); $('mute').classList.toggle('off', !snd.on); $('mute').setAttribute('aria-pressed', String(!snd.on)); };
   document.addEventListener('contextmenu', e => e.preventDefault());
 }
