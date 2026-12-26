@@ -1,12 +1,13 @@
 // Everything the player can choose, in one list. Each choice is kept in localStorage as its number + 1 (0 = never set).
 const ON = ['On', 'Off'], reduced = matchMedia('(prefers-reduced-motion:reduce)').matches, touch = matchMedia('(pointer:coarse)').matches;
 export const GROUPS = [
-  ['Steering', [
-    ['finger', 'Drag with a finger', ON, 0],
-    ['wheel', 'Steering wheel', ON, touch ? 0 : 1],
-    ['tilt', 'Tilt the phone (gyro)', ON, touch ? 0 : 1],
+  ['How to steer', [
+    ['wheel', 'Steering wheel', ['Show', 'Hide'], touch ? 0 : 1],
+    ['tilt', 'Gyro (tilt the phone)', ON, touch ? 0 : 1],
+    ['finger', 'Finger (drag on screen)', ON, 0]]],
+  ['Steering strength', [
     ['turn', 'Finger and wheel strength', ['Low', 'Medium', 'High'], 1],
-    ['gyro', 'Tilt strength', ['Low', 'Medium', 'High'], 1]]],
+    ['gyro', 'Gyro strength', ['Low', 'Medium', 'High'], 1]]],
   ['Wheel on screen', [
     ['wpos', 'Position', ['Left', 'Middle', 'Right'], 1],
     ['wsize', 'Size', ['Small', 'Medium', 'Large'], 1]]],
@@ -21,9 +22,9 @@ export const GROUPS = [
 export class Settings {
   /** apply(key, value, byPlayer) puts one choice into effect. */
   constructor(el, store, apply) {
-    this.store = store; this.apply = apply; this.v = {}; this.def = {}; this.row = {};
+    this.store = store; this.apply = apply; this.v = {}; this.def = {}; this.row = {}; this.heads = [];
     for (const [title, rows] of GROUPS) {
-      const h = document.createElement('h3'); h.textContent = title; el.append(h);
+      const h = document.createElement('h3'); h.textContent = title; el.append(h); this.heads.push({ h, rows: rows.map(r => r[0]) });
       for (const [k, name, opts, def] of rows) {
         this.def[k] = def; this.v[k] = Math.min((store.get(k) || def + 1) - 1, opts.length - 1);
         const r = document.createElement('div'), l = document.createElement('span'), g = document.createElement('div'); r.className = 'row'; l.textContent = name; l.id = 'set-' + k; g.className = 'seg'; g.setAttribute('role', 'group'); g.setAttribute('aria-labelledby', l.id);
@@ -31,8 +32,14 @@ export class Settings {
         r.append(l, g); el.append(r); this.row[k] = r; this.mark(k);
       }
     }
+    for (const k in this.row) this.mark(k);
   }
-  mark(k) { for (const b of this.row[k].querySelectorAll('button')) b.setAttribute('aria-pressed', +b.dataset.i === this.v[k]); }
+  mark(k) {
+    for (const b of this.row[k].querySelectorAll('button')) b.setAttribute('aria-pressed', +b.dataset.i === this.v[k]);
+    // choices that belong to a way of steering are only shown while it is on
+    const show = (r, on) => { if (this.row[r]) this.row[r].hidden = !on; }, on = q => this.v[q] === 0;
+    show('wpos', on('wheel')); show('wsize', on('wheel')); show('gyro', on('tilt')); show('turn', on('wheel') || on('finger')); for (const h of this.heads ?? []) h.h.hidden = h.rows.every(r => this.row[r]?.hidden);
+  }
   /** keep = false changes it for this visit only. */
   set(k, i, byPlayer = false, keep = true) { this.v[k] = i; if (keep) this.store.set(k, i + 1); this.mark(k); this.apply(k, i, byPlayer); }
   on(k) { return this.v[k] === 0; }
