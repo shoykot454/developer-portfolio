@@ -21,26 +21,31 @@ export class Wheel {
 /** How far the right edge of the screen points down, in degrees: works held upright, lying back, or sideways. */
 export function lean(beta, gamma, screenAngle) { const b = beta * RAD, g = gamma * RAD, s = screenAngle * RAD; return Math.asin(clamp(Math.cos(b) * Math.sin(g) * Math.cos(s) + Math.sin(b) * Math.sin(s), -1, 1)) / RAD; }
 
+/** The same from the pull of gravity, for phones that have no gyroscope. */
+export function leanG(x, y, z, screenAngle) { const n = Math.hypot(x, y, z), s = screenAngle * RAD; return n < 4 ? 0 : Math.asin(clamp((-x * Math.cos(s) + y * Math.sin(s)) / n, -1, 1)) / RAD; }
+
 /** Steering by tilting the phone. */
 export class Tilt {
   constructor() {
+    const angle = () => screen.orientation?.angle ?? window.orientation ?? 0; this.gyro = false;
     this.on = false; this.range = 20; this.raw = 0; this.v = 0; this.zero = 0; this.seen = 0; this.perm = null; this.state = null;
-    this.hear = e => { if (e.beta == null || e.gamma == null) return; this.raw = lean(e.beta, e.gamma, screen.orientation?.angle ?? window.orientation ?? 0); this.seen++; };
+    this.hear = e => { if (e.beta == null || e.gamma == null) return; this.raw = lean(e.beta, e.gamma, angle()); this.seen++; this.gyro = true; };
+    this.pull = e => { const a = e.accelerationIncludingGravity; if (this.gyro || a?.x == null || a.y == null || a.z == null) return; const k = window.DeviceMotionEvent?.requestPermission ? -1 : 1, v = leanG(a.x * k, a.y * k, a.z * k, angle()); this.raw = this.seen++ ? this.raw + (v - this.raw) * .25 : v; }; // iPhones count gravity the other way round
     // inside claude.ai the page has to ask its frame first; look that up early so the later tap can go straight to the browser
-    this.ready = Promise.race([(async () => { this.perm = await window.claude?.use?.('permissions') ?? null; this.state = this.perm ? await this.perm.state('motion') : null; })().catch(() => { }), new Promise(r => setTimeout(r, 4000))]);
+    this.ready = Promise.race([(async () => { this.perm = await window.claude?.use?.('permissions') ?? null; this.state = this.perm ? await this.perm.state('motion') : null; })().catch(() => { }), new Promise(r => setTimeout(r, 9000))]);
   }
   /** Call from a tap. Resolves true once the sensor really delivers. Allowing it inside claude.ai reloads the page. */
   async start() {
-    if (this.on) return true; const D = window.DeviceOrientationEvent; if (!D) return false;
+    if (this.on) return true; const D = window.DeviceOrientationEvent, M = window.DeviceMotionEvent; if (!D && !M) return false;
     try {
       if (window.claude && this.state === null) await this.ready;
       if (this.perm && this.state !== 'granted') { if (this.state === 'unavailable') return false; await this.perm.request(['motion']); for (let i = 0; i < 8; i++) { this.state = await this.perm.state('motion'); if (this.state !== 'prompt') break; await new Promise(r => setTimeout(r, 200)); } if (this.state !== 'granted') return false; }
-      if (D.requestPermission && await D.requestPermission() !== 'granted') return false;
+      if (D?.requestPermission && await D.requestPermission() !== 'granted') return false;
     } catch { return false; }
-    this.seen = 0; addEventListener('deviceorientation', this.hear); for (let i = 0; i < 12 && !this.seen; i++) await new Promise(r => setTimeout(r, 100));
+    this.seen = 0; this.gyro = false; addEventListener('deviceorientation', this.hear); addEventListener('devicemotion', this.pull); for (let i = 0; i < 20 && !this.seen; i++) await new Promise(r => setTimeout(r, 100));
     if (!this.seen) { this.stop(); return false; } this.on = true; this.center(); return true;
   }
-  stop() { removeEventListener('deviceorientation', this.hear); this.on = false; this.v = 0; }
+  stop() { removeEventListener('deviceorientation', this.hear); removeEventListener('devicemotion', this.pull); this.on = false; this.v = 0; }
   /** The way the phone is held now counts as straight ahead, within reason. */
   center() { this.zero = clamp(this.raw, -15, 15); this.v = 0; }
   update(dt) { if (!this.on) return 0; const a = this.raw - this.zero, m = Math.max(0, Math.abs(a) - 1.5) / this.range, t = Math.sign(a) * Math.min(1, m); return this.v += (t - this.v) * (1 - Math.exp(-18 * dt)); }

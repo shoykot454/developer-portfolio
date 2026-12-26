@@ -230,11 +230,12 @@ function controls() {
   addEventListener('keyup', e => { keys[e.code] = 0; upd(); }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; upd(); pause(true); }); document.addEventListener('visibilitychange', () => document.hidden && pause(true));
   $('toG').onclick = $('toG2').onclick = garage; $('gPrev').onclick = () => garageMove(-1); $('gNext').onclick = () => garageMove(1); $('gGo').onclick = garageGo; $('gBack').onclick = garageBack; $('pauseB').onclick = () => pause();
   // settings: opened from the title and pause cards, lies over whichever is showing
-  wheel = new Wheel($('wheel')); tilt = new Tilt(); let busy = false, loud = 3; const say = t => { $('msg').textContent = t; };
+  wheel = new Wheel($('wheel')); tilt = new Tilt(); let busy = false, loud = 3; const say = t => { for (const e of [$('msg'), ...document.querySelectorAll('.gm')]) e.textContent = t; };
+  const gy = [...document.querySelectorAll('.gy')], mark = () => { for (const b of gy) { b.hidden = !isTouch; b.setAttribute('aria-pressed', String(tilt.on)); b.lastElementChild.textContent = 'Gyro: ' + (tilt.on ? 'On' : busy ? 'Starting…' : 'Off'); } };
   const oneWay = () => { if (!set.on('finger') && !set.on('wheel') && !set.on('tilt')) { set.set('finger', 0); say('One way to steer has to stay on, so finger dragging is on.'); } };
-  const tiltOn = async () => { if (busy || tilt.on) return; busy = true; say('Turning tilt on…'); const ok = await tilt.start(); busy = false; if (!set.on('tilt')) { tilt.stop(); say(''); return; } say(ok ? 'Tilt is on. Lean the phone left or right to steer.' : 'Tilt isn’t available here. Open the game in Chrome or Safari on your phone and allow motion.'); if (!ok) { set.set('tilt', 1, false, tilt.state === 'denied'); oneWay(); } };
+  const tiltOn = async () => { if (busy || tilt.on) return; busy = true; say('Turning tilt on…'); mark(); const ok = await tilt.start(); busy = false; mark(); if (!set.on('tilt')) { tilt.stop(); mark(); say(''); return; } say(ok ? 'Tilt is on. Lean the phone left or right to steer.' : tilt.state === 'unavailable' ? 'Tilt can’t work in this app. Open the game link in Chrome or Safari on your phone.' : tilt.state === 'denied' ? 'Motion was not allowed. Allow motion sensors for this page in your browser, then tap Gyro again.' : 'Tilt isn’t available here. Open the game in Chrome or Safari on your phone and allow motion.'); if (!ok) { set.set('tilt', 1, false, tilt.state === 'denied'); oneWay(); } };
   const DO = {
-    finger: v => { if (v) end(); }, wheel: v => { $('wheel').hidden = !!v; if (v) wheel.drop(); }, tilt: (v, by) => { if (v) tilt.stop(); else if (by) tiltOn(); },
+    finger: v => { if (v) end(); }, wheel: v => { $('wheel').hidden = !!v; if (v) wheel.drop(); }, tilt: (v, by) => { if (v) { tilt.stop(); mark(); } else if (by) tiltOn(); },
     turn: v => { inp.reach = [1.45, 1, .68][v]; wheel.max = [120, 85, 55][v]; }, gyro: v => { tilt.range = [30, 20, 12][v]; },
     wpos: v => { $('wheel').dataset.pos = v; }, wsize: v => { $('wheel').dataset.size = v; },
     vol: v => { if (v) loud = v; snd.volume([0, .3, .6, 1.1][v]); $('mute').classList.toggle('off', !v); $('mute').setAttribute('aria-pressed', String(!v)); }, engine: v => { snd.ev = [0, .45, 1][v]; },
@@ -245,6 +246,7 @@ function controls() {
   const open = v => { show('settings', v); $(G.mode)?.classList.toggle('on', !v); if (v) { say(''); $('sList').scrollTop = 0; } };
   $('toS').onclick = $('toS2').onclick = () => { snd.init(); open(true); }; $('sBack').onclick = () => open(false); $('sReset').onclick = () => { set.reset(); say('Everything is back to its defaults.'); };
   $('mute').onclick = () => set.set('vol', set.v.vol ? 0 : loud);
+  for (const b of gy) b.onclick = () => { if (!busy) set.set('tilt', tilt.on ? 1 : 0, true); }; mark();
   startGame = async () => { if (busy) return; const ask = set.on('tilt') && !tilt.on; if (ask) { snd.init(); await tiltOn(); } newGame(); tilt.center(); if (ask && !tilt.on) banner('Tilt isn’t available here'); };
   $('play').onclick = $('again').onclick = $('restart').onclick = startGame; $('resume').onclick = () => { snd.init(); tilt.center(); go('play'); };
   document.addEventListener('contextmenu', e => e.preventDefault());
