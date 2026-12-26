@@ -9,8 +9,9 @@ import { Sound } from './audio.js';
 
 const $ = id => document.getElementById(id), bn = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
 import { Wheel, Tilt } from './steer.js';
+import { Settings } from './settings.js';
 const store = { get: k => { try { return +localStorage.getItem('toyrace.' + k) || 0; } catch { return 0; } }, set: (k, v) => { try { localStorage.setItem('toyrace.' + k, v); } catch { } } };
-const V3 = THREE.Vector3, snd = new Sound(), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const V3 = THREE.Vector3, snd = new Sound(), fxOn = { blur: true, shake: true }, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let stage, track, car, trail, fx, rain, worlds = [], W;
 
 const G = { mode: 'load', world: 0, round: 0, lives: 3, stars: 0, base: 0, t: 0, best: store.get('best'), bank: store.get('bank'), own: store.get('own') | 1, car: 0, pick: 0 };
@@ -20,7 +21,7 @@ const C = { x: 0, d: 0, y: 0, vy: 0, h: 0, vx: 0, v: 0, air: false, airT: 0, kin
 // the chase: one of the CHASERS runs behind the car and strikes at the circle on the ground
 const CH = { on: false, mode: '', t: 0, gap: 20, x: 0, lx: 0, lock: 0, aim: 0, hit: 0, warn: 0, n: 0, kind: 0, auto: 0, f: 0, spin: 0 };
 let wheel, tilt, startGame;
-const inp = { dx: 0, s: 0, key: 0, touch: null };
+const inp = { dx: 0, s: 0, key: 0, touch: null, reach: 1 };
 
 // ------------------------------------------------------------ simulation (fixed step)
 function place(p) { Object.assign(C, { x: p.x, d: p.d + 1.5, y: p.y, vy: 0, h: 0, vx: 0, v: speedAt(p.d, G.round) * .72, air: false, airT: 0, pitch: 0, roll: 0, steer: 0, slip: 0, wetT: 0, combo: 0, cp: p }); C.y = track.hit(C.x, C.d)?.y ?? p.y; C.g0 = C.y; trail.reset(); chaseOff(); }
@@ -165,11 +166,11 @@ function visual(dt) {
   const port = s.w < s.h, D = port ? 5.9 : 5.7, H = port ? 2.25 : 2.05, cr = G.mode === 'crash'; const k = camSnap ? 1e3 : 1;
   cam.x = damp(cam.x, C.x + C.vx * .05, 11 * k, dt); cam.y = damp(cam.y, C.air ? C.y * .55 + cam.y * .45 : C.y, (C.air ? 5 : 8) * k, dt); if (cr) cam.y = damp(cam.y, Math.max(C.y, G.world ? -.9 : -3), 3, dt); cam.shake = Math.max(0, cam.shake - dt * .5); cam.d = cr ? damp(cam.d, C.d - .4, 3, dt) : C.d; camSnap = false;
   let z = 0; for (const q of track.zones) if (C.d > q.d0 - 1 && C.d - 2 < q.d1) z = Math.max(z, (1 - q.k) * smooth((C.d + 1 - q.d0) / 4) * smooth((q.d1 - C.d + 2) / 4)); cam.dark = damp(cam.dark, z, 9, dt); const low = cam.dark > .01 ? cam.dark : 0;
-  const sh = calm ? 0 : cam.shake; s.cam.position.set(cam.x * 1 + rr(-1, 1) * sh, cam.y + H - low * .55 + rr(-1, 1) * sh, -(cam.d - D + low * .5)); look.set(cam.x + C.vx * .03, cam.y + .62 - low * .1 + (port ? -.32 : .1), -(cam.d + (port ? .0 : 1.5))); s.cam.up.set(calm ? 0 : -C.h * .055, 1, 0); s.cam.lookAt(look);
+  const sh = fxOn.shake ? cam.shake : 0; s.cam.position.set(cam.x * 1 + rr(-1, 1) * sh, cam.y + H - low * .55 + rr(-1, 1) * sh, -(cam.d - D + low * .5)); look.set(cam.x + C.vx * .03, cam.y + .62 - low * .1 + (port ? -.32 : .1), -(cam.d + (port ? .0 : 1.5))); s.cam.up.set(fxOn.shake ? -C.h * .055 : 0, 1, 0); s.cam.lookAt(look);
   const fl = smooth(CH.spin); // during a chase the camera swings round in front of the car and looks back
   if (fl > 0) { const a = fl * Math.PI, R = lerp(D, port ? 6.5 : 6.2, fl) * (1 - .34 * Math.sin(a)), q = track.chase, X = lerp(cam.x, q ? lerp(q.x, cam.x, .72) : cam.x, fl); s.cam.position.set(X + Math.sin(a) * R + rr(-1, 1) * sh, cam.y + lerp(H, port ? 2.75 : 2.1, fl) + rr(-1, 1) * sh, -(cam.d - Math.cos(a) * R)); look.lerp(tmp.set(X, cam.y + (port ? 1.5 : 1.3), -(cam.d - 1.6)), fl); s.cam.up.set(0, 1, 0); s.cam.lookAt(look); }
   if (cr) s.cam.lookAt(look.lerp(tmp.copy(wreck.p).add(doll.p).multiplyScalar(.5), .35));
-  tmp.set(C.x, C.y + .35, -C.d).project(s.cam); s.focus.set(tmp.x * .5 + .5, tmp.y * .5 + .5); s.blur = damp(s.blur, playing && !calm ? clamp(C.v / 16, 0, 1.25) * (1 - .72 * smooth(CH.spin)) : 0, 6, dt);
+  tmp.set(C.x, C.y + .35, -C.d).project(s.cam); s.focus.set(tmp.x * .5 + .5, tmp.y * .5 + .5); s.blur = damp(s.blur, playing && fxOn.blur ? clamp(C.v / 16, 0, 1.25) * (1 - .72 * smooth(CH.spin)) : 0, 6, dt);
   // sun follows the car, snapped to whole texels so shadows do not shimmer
   const S = U.uSun.value, st = 40 / s.sun.shadow.mapSize.x * 2, cx = Math.round(C.x / st) * st, cz = Math.round((-C.d - 7 + 13 * fl) / st) * st; s.sun.target.position.set(cx, 0, cz); s.sun.position.set(cx + S.x * 34, S.y * 34, cz + S.z * 34);
   const L = W.light; s.scene.environmentIntensity = L.envI * (1 - low * .5); s.hemi.intensity = L.hemiI * (1 - low * .4); s.sun.intensity = L.sunI * (1 - low * .3);
@@ -181,7 +182,7 @@ const H = 1 / 120; let acc = 0, last = 0;
 function tick(dt) {
   G.t += dt; G.mt += dt; stage.fade = damp(stage.fade, 1, 3.5, dt);
   if (G.mode === 'play' || G.mode === 'title' || G.mode === 'finish') {
-    tilt.update(dt); acc += dt; while (acc > H) { acc -= H; const s = G.mode === 'play' && !G.auto ? (inp.key || (wheel.held ? wheel.v : inp.touch ? inp.s : tilt.v)) * (CH.spin > .5 ? -1 : 1) : bot(); if (handle(step(H, s))) break; }
+    tilt.update(dt); acc += dt; while (acc > H) { acc -= H; const s = G.mode === 'play' && !G.auto ? (inp.key || (wheel.held ? wheel.v : inp.touch && inp.s ? inp.s : tilt.v)) * (CH.spin > .5 ? -1 : 1) : bot(); if (handle(step(H, s))) break; }
     wheel.draw(C.steer); if (G.mode === 'play') { $('dist').textContent = bn(score()); $('bar').style.transform = `scaleX(${clamp(C.d / total(), 0, 1)})`; if (C.d > track.end) { go('finish'); G.base += Math.floor(C.d); snd.win(); banner(G.world ? 'দারুণ! আবার গ্রিনহাউসে' : 'দারুণ! এবার বৃষ্টির ঝরনা'); } }
     else if (G.mode === 'title' && C.d > track.end) load(1 - G.world, 0);
     if (G.mode === 'finish' && G.mt > 1.0) { stage.fade = Math.max(0, 1 - (G.mt - 1.0) / .7); if (G.mt > 1.7) { const w = 1 - G.world, r = G.round + (w === 0 ? 1 : 0); load(w, r); stage.fade = 0; go('play'); hud(); } }
@@ -219,21 +220,28 @@ function garageView(dt) {
 function controls() {
   const cv = $('game'), end = () => { inp.touch = null; inp.s = 0; };
   cv.addEventListener('pointerdown', e => { inp.touch = { id: e.pointerId, x: e.clientX, l: e.clientX }; try { cv.setPointerCapture(e.pointerId); } catch { } });
-  cv.addEventListener('pointermove', e => { const t = inp.touch; if (!t || t.id !== e.pointerId) return; inp.dx += t.l - e.clientX; t.l = e.clientX; const R = clamp(innerWidth * .17, 45, 110); let d = e.clientX - t.x; if (Math.abs(d) > R) { t.x = e.clientX - Math.sign(d) * R; d = Math.sign(d) * R; } inp.s = d / R; });
+  cv.addEventListener('pointermove', e => { const t = inp.touch; if (!t || t.id !== e.pointerId) return; inp.dx += t.l - e.clientX; t.l = e.clientX; const R = clamp(innerWidth * .17, 45, 110) * inp.reach; let d = e.clientX - t.x; if (Math.abs(d) > R) { t.x = e.clientX - Math.sign(d) * R; d = Math.sign(d) * R; } inp.s = set.on('finger') ? d / R : 0; });
   for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(k, end);
   const keys = {}; const upd = () => { inp.key = ((keys.ArrowRight || keys.KeyD) ? 1 : 0) - ((keys.ArrowLeft || keys.KeyA) ? 1 : 0); };
-  addEventListener('keydown', e => { keys[e.code] = 1; upd(); if (e.repeat) return; if (e.code === 'Space' || e.code === 'Enter') { if (document.activeElement?.tagName === 'BUTTON') return; if (G.mode === 'title' || G.mode === 'over') startGame(); else if (G.mode === 'pause') go('play'); e.preventDefault(); } if (G.mode === 'garage') { if (e.code === 'ArrowLeft') garageMove(-1); if (e.code === 'ArrowRight') garageMove(1); if (e.code === 'Escape') garageBack(); } if (e.code === 'Escape' || e.code === 'KeyP') pause(); if (e.code.startsWith('Arrow')) e.preventDefault(); });
+  addEventListener('keydown', e => { keys[e.code] = 1; upd(); if (e.repeat) return; if ($('settings').classList.contains('on')) { if (e.code === 'Escape') open(false); return; } if (e.code === 'Space' || e.code === 'Enter') { if (document.activeElement?.tagName === 'BUTTON') return; if (G.mode === 'title' || G.mode === 'over') startGame(); else if (G.mode === 'pause') go('play'); e.preventDefault(); } if (G.mode === 'garage') { if (e.code === 'ArrowLeft') garageMove(-1); if (e.code === 'ArrowRight') garageMove(1); if (e.code === 'Escape') garageBack(); } if (e.code === 'Escape' || e.code === 'KeyP') pause(); if (e.code.startsWith('Arrow')) e.preventDefault(); });
   addEventListener('keyup', e => { keys[e.code] = 0; upd(); }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; upd(); pause(true); }); document.addEventListener('visibilitychange', () => document.hidden && pause(true));
-  const hd = v => { stage.setLite(!v); $('hd').textContent = v ? 'ছবি: HD' : 'ছবি: দ্রুত'; $('hd').setAttribute('aria-pressed', v); }; if (store.get('lite')) hd(false); $('hd').onclick = () => { const v = !stage.lite; store.set('lite', +v); hd(!v); };
-  $('play').onclick = $('again').onclick = newGame; $('toG').onclick = $('toG2').onclick = garage; $('gPrev').onclick = () => garageMove(-1); $('gNext').onclick = () => garageMove(1); $('gGo').onclick = garageGo; $('gBack').onclick = garageBack; $('resume').onclick = () => { snd.init(); go('play'); }; $('restart').onclick = newGame; $('pauseB').onclick = () => pause(); $('mute').onclick = () => { snd.mute(snd.on); $('mute').classList.toggle('off', !snd.on); $('mute').setAttribute('aria-pressed', String(!snd.on)); };
-  // wheel and tilt, each with a switch on the title and pause cards. Stored as 0 unset, 1 on, 2 off.
-  wheel = new Wheel($('wheel')); tilt = new Tilt(); const touch = matchMedia('(pointer:coarse)').matches, label = (k, v, t) => document.querySelectorAll(`[data-sw=${k}]`).forEach(b => { b.setAttribute('aria-pressed', v); b.lastElementChild.textContent = t ?? (v ? 'চালু' : 'বন্ধ'); }), say = t => document.querySelectorAll('.msg').forEach(m => m.textContent = t);
-  let wantW = (store.get('wheel') || (touch ? 1 : 2)) === 1, wantT = (store.get('tilt') || (touch ? 1 : 2)) === 1, busy = false;
-  const setW = v => { wantW = v; $('wheel').hidden = !v; if (!v) wheel.drop(); label('wheel', v); };
-  const setT = async v => { if (busy) return; if (!v) { wantT = false; tilt.stop(); label('tilt', false); say(''); return; } busy = true; wantT = true; store.set('tilt', 1); label('tilt', true, '…'); const ok = await tilt.start(); busy = false; wantT = ok; label('tilt', ok); say(ok ? 'ফোন ডানে-বামে কাত করো, গাড়ি ঘুরবে।' : 'এখানে জাইরো পাওয়া গেল না। ফোনের Chrome বা Safari-তে খুলে অনুমতি দিলে চলবে। আপাতত স্টিয়ারিং বা আঙুল দিয়ে চালাও।'); if (!ok && tilt.state === 'denied') store.set('tilt', 2); };
-  document.querySelectorAll('[data-sw=wheel]').forEach(b => b.onclick = () => { setW(!wantW); store.set('wheel', wantW ? 1 : 2); });
-  document.querySelectorAll('[data-sw=tilt]').forEach(b => b.onclick = async () => { const v = !tilt.on; await setT(v); if (!v) store.set('tilt', 2); });
-  setW(wantW); label('tilt', wantT); startGame = async () => { if (busy) return; const ask = wantT && !tilt.on; if (ask) { snd.init(); await setT(true); } newGame(); tilt.center(); if (ask && !tilt.on) banner('জাইরো পাওয়া যায়নি, আঙুল দিয়ে চালাও'); };
+  $('toG').onclick = $('toG2').onclick = garage; $('gPrev').onclick = () => garageMove(-1); $('gNext').onclick = () => garageMove(1); $('gGo').onclick = garageGo; $('gBack').onclick = garageBack; $('pauseB').onclick = () => pause();
+  // settings: opened from the title and pause cards, lies over whichever is showing
+  wheel = new Wheel($('wheel')); tilt = new Tilt(); let busy = false, loud = 3; const say = t => { $('msg').textContent = t; };
+  const oneWay = () => { if (!set.on('finger') && !set.on('wheel') && !set.on('tilt')) { set.set('finger', 0); say('অন্তত একটা চালু থাকতে হবে, তাই আঙুল টেনে চালানো চালু রাখলাম।'); } };
+  const tiltOn = async () => { if (busy || tilt.on) return; busy = true; say('জাইরো চালু হচ্ছে…'); const ok = await tilt.start(); busy = false; if (!set.on('tilt')) { tilt.stop(); say(''); return; } say(ok ? 'জাইরো চালু। ফোন ডানে-বামে কাত করো, গাড়ি ঘুরবে।' : 'এখানে জাইরো পাওয়া গেল না। ফোনের Chrome বা Safari-তে খুলে অনুমতি দিলে চলবে।'); if (!ok) { set.set('tilt', 1, false, tilt.state === 'denied'); oneWay(); } };
+  const DO = {
+    finger: v => { if (v) end(); }, wheel: v => { $('wheel').hidden = !!v; if (v) wheel.drop(); }, tilt: (v, by) => { if (v) tilt.stop(); else if (by) tiltOn(); },
+    turn: v => { inp.reach = [1.45, 1, .68][v]; wheel.max = [120, 85, 55][v]; }, gyro: v => { tilt.range = [30, 20, 12][v]; },
+    wpos: v => { $('wheel').dataset.pos = v; }, wsize: v => { $('wheel').dataset.size = v; },
+    vol: v => { if (v) loud = v; snd.volume([0, .3, .6, 1.1][v]); $('mute').classList.toggle('off', !v); $('mute').setAttribute('aria-pressed', String(!v)); }, engine: v => { snd.ev = [0, .45, 1][v]; },
+    pic: v => stage.setLite(!!v), blur: v => { fxOn.blur = !v; }, shake: v => { fxOn.shake = !v; } };
+  if (store.get('lite') && !store.get('pic')) store.set('pic', 2); // the older HD switch
+  const set = new Settings($('sList'), store, (k, v, by) => { if (by) { snd.init(); say(''); } DO[k](v, by); if (by && (k === 'finger' || k === 'wheel' || k === 'tilt')) oneWay(); if (by && k === 'vol') snd.coin?.(1); }); set.all();
+  const open = v => { show('settings', v); $(G.mode)?.classList.toggle('on', !v); if (v) { say(''); $('sList').scrollTop = 0; } };
+  $('toS').onclick = $('toS2').onclick = () => { snd.init(); open(true); }; $('sBack').onclick = () => open(false); $('sReset').onclick = () => { set.reset(); say('সব আগের মতো করে দিলাম।'); };
+  $('mute').onclick = () => set.set('vol', set.v.vol ? 0 : loud);
+  startGame = async () => { if (busy) return; const ask = set.on('tilt') && !tilt.on; if (ask) { snd.init(); await tiltOn(); } newGame(); tilt.center(); if (ask && !tilt.on) banner('এখানে জাইরো নেই'); };
   $('play').onclick = $('again').onclick = $('restart').onclick = startGame; $('resume').onclick = () => { snd.init(); tilt.center(); go('play'); };
   document.addEventListener('contextmenu', e => e.preventDefault());
 }

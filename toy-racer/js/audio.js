@@ -1,10 +1,10 @@
 // All sound is synthesised, no audio files.
 export class Sound {
-  constructor() { this.on = true; }
+  constructor() { this.vol = 1.1; this.ev = 1; }
   init(ctx) {
     if (this.c) { this.c.resume?.(); return; }
     try { this.c = ctx ?? new (window.AudioContext || window.webkitAudioContext)(); } catch { return; } const c = this.c;
-    this.m = c.createGain(); this.m.gain.value = this.on ? 1.1 : 0; const k = c.createDynamicsCompressor(); k.threshold.value = -14; k.ratio.value = 5; k.attack.value = .004; this.m.connect(k); k.connect(c.destination);
+    this.m = c.createGain(); this.m.gain.value = this.vol; const k = c.createDynamicsCompressor(); k.threshold.value = -14; k.ratio.value = 5; k.attack.value = .004; this.m.connect(k); k.connect(c.destination);
     const n = this.nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     // echo inside pipes and tunnels
     const ir = c.createBuffer(2, c.sampleRate * .9, c.sampleRate); for (let q = 0; q < 2; q++) { const e = ir.getChannelData(q); for (let i = 0; i < e.length; i++) { const t = i / c.sampleRate; e[i] = (Math.random() * 2 - 1) * Math.exp(-t * 7) * (t < .012 ? .2 : 1); } }
@@ -22,13 +22,13 @@ export class Sound {
     const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = 27; lg.gain.value = 26; l.connect(lg); for (const o of this.so) lg.connect(o.frequency); l.start();
     if (this.w != null) this.world(this.w);
   }
-  mute(v) { this.on = !v; if (this.m) this.m.gain.value = v ? 0 : 1.1; }
+  volume(v) { this.vol = v; if (this.m) this.m.gain.value = v; }
   /** Called every frame. skid: how hard the tyres slide, spray: closeness of falling water. */
   drive(v, air, kind, active, skid = 0, spray = 0) {
     if (!this.c) return; const t = this.c.currentTime, S = (p, x, k = .06) => p.setTargetAtTime(x, t, k), n = v / 15, dt = Math.min(.1, t - (this.lt ?? t)); this.lt = t;
     const E = this.eng ?? { g: 1, f: 1 }, up = air && active; if (up && !this.up) this.ut = t; this.up = up; const since = up ? t - this.ut : 0;
     const lo = (39 + 9 * n) * E.f * (1 + .012 * Math.sin(t * 2.3) + .008 * Math.sin(t * 7.1)), hi = (since < .3 ? 212 : 212 - Math.min(48, (since - .3) * 55)) * E.f;
-    S(this.eg.gain, active ? .30 * E.g : 0, .1); S(this.ef.frequency, up ? 3400 : 1500 + 900 * n, .08);
+    S(this.eg.gain, active ? .30 * E.g * this.ev : 0, .1); S(this.ef.frequency, up ? 3400 : 1500 + 900 * n, .08);
     for (const g of this.ga) { S(g.o.frequency, up ? lo * 2.4 : lo, up ? .12 : .05); S(g.g.gain, up ? .02 : .17, up ? .05 : .04); }
     for (const g of this.gb) { S(g.o.frequency, up ? hi : lo * 4.9, up ? .09 : .05); S(g.g.gain, up ? .15 : .055, up ? .07 : .04); }
     const K = { wood: [520, .10, .004], soil: [480, .13, .024], leaf: [1500, .10, .075], stone: [560, .12, .008], pipe: [330, .17, .004], metal: [900, .17, .02], water: [1300, .24, .09], wet: [1000, .20, .06] }[kind] || [600, .16, .01], on = active && !air;
