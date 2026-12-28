@@ -36,6 +36,10 @@ TAB_DIRS = {                 # tab -> where its downloads go
     "shorts": SAVE_DIR, "videos": VIDEOS_DIR,
     "fb_reels": FB_REELS_DIR, "fb_videos": FB_VIDEOS_DIR,
 }
+AUDIO_DIRS = {               # MP3 downloads: one folder per platform
+    "yt": os.environ.get("AUDIO_DIR") or os.path.join(os.path.dirname(SAVE_DIR), "YouTube Audio"),
+    "fb": os.environ.get("FB_AUDIO_DIR") or os.path.join(os.path.dirname(SAVE_DIR), "Facebook Audio"),
+}
 MAX_SHORTS = int(os.environ.get("MAX_SHORTS", "5000"))      # max shorts listed per channel
 MAX_PER_JOB = int(os.environ.get("MAX_PER_JOB", "5000"))    # max shorts per bulk job
 CONCURRENCY = max(1, int(os.environ.get("CONCURRENCY", "3")))  # parallel downloads
@@ -43,7 +47,7 @@ JOB_TTL_SECONDS = int(os.environ.get("JOB_TTL_SECONDS", "21600"))
 
 os.makedirs(DOWNLOAD_ROOT, exist_ok=True)
 
-APP_VERSION = "3.2 · YouTube + Facebook"
+APP_VERSION = "3.3 · YouTube + Facebook + Audio"
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
 
@@ -70,8 +74,24 @@ QUALITY_FORMATS = {
     "1080": ("bv*+ba/b", ["res:1080", "ext:mp4:m4a"]),
     "720": ("bv*+ba/b", ["res:720", "ext:mp4:m4a"]),
     "480": ("bv*+ba/b", ["res:480", "ext:mp4:m4a"]),
-    "audio": ("ba[ext=m4a]/ba", []),
+    # audio only: best audio stream, converted to MP3 with ffmpeg (value = bitrate in kbps)
+    "audio": ("ba/b", []),
+    "audio_320": ("ba/b", []),
+    "audio_128": ("ba/b", []),
 }
+AUDIO_KBPS = {"audio": "192", "audio_320": "320", "audio_128": "128"}
+AUDIO_EXTS = ("mp3", "m4a", "opus")
+
+
+def is_audio(quality) -> bool:
+    return quality in AUDIO_KBPS
+
+
+def base_dir(tab: str, quality: str) -> str:
+    """Folder that holds a tab's downloads: the video folder, or the platform's audio folder."""
+    if is_audio(quality):
+        return AUDIO_DIRS["fb" if tab.startswith("fb_") else "yt"]
+    return TAB_DIRS[tab]
 
 
 # YouTube needs a JavaScript runtime for full-quality downloads. yt-dlp uses the first one
@@ -251,6 +271,7 @@ def download_one(video_id: str, out_dir: str, quality: str, progress_hook=None, 
     opts = {
         "quiet": True,
         "no_warnings": True,
+        "noprogress": True,          # keep the black window readable
         "format": fmt,
         "format_sort": sort,
         "outtmpl": os.path.join(out_dir, "%(title).80B [%(id)s].%(ext)s"),  # short: Windows path limit
@@ -261,7 +282,14 @@ def download_one(video_id: str, out_dir: str, quality: str, progress_hook=None, 
         "fragment_retries": 3,
         "concurrent_fragment_downloads": 4,
     }
-    if quality != "audio":
+    if is_audio(quality):
+        if not shutil.which("ffmpeg"):
+            raise RuntimeError("MP3 বানাতে ffmpeg লাগে, কিন্তু পাওয়া যায়নি — Command Prompt-এ লিখুন: winget install ffmpeg")
+        opts["postprocessors"] = [
+            {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": AUDIO_KBPS[quality]},
+            {"key": "FFmpegMetadata", "add_metadata": True},
+        ]
+    else:
         opts["merge_output_format"] = "mp4"
     if progress_hook:
         opts["progress_hooks"] = [progress_hook]
@@ -276,7 +304,7 @@ def download_one(video_id: str, out_dir: str, quality: str, progress_hook=None, 
         # merged file may have a different extension
         raw_id = video_id[3:] if video_id.startswith("fb_") else video_id
         for f in os.listdir(out_dir):
-            if f"[{raw_id}]" in f:
+            if f"[{raw_id}]" in f and (not is_audio(quality) or f.lower().endswith(".mp3")):
                 path = os.path.join(out_dir, f)
                 break
     if not path or not os.path.exists(path):
@@ -290,7 +318,7 @@ def download_one(video_id: str, out_dir: str, quality: str, progress_hook=None, 
 HISTORY_FILE = os.path.join(SAVE_DIR, ".downloaded.json")
 # "<title> [<id>].<ext>" — 11 chars = YouTube, 12+ digits = Facebook
 MEDIA_RE = re.compile(r"\[([A-Za-z0-9_-]{11}|\d{12,30})\]\.(mp4|m4a|webm|mkv|mp3|opus)$", re.I)
-history = {}                 # video_id -> {"path", "title", "channel", "at"}
+history = {}                 # key -> {"path", "title", "channel", "at"}; key = id, or "a:<id>" for MP3
 history_lock = threading.Lock()
 in_flight = {}               # video_id -> threading.Event (download running right now)
 
@@ -311,7 +339,14 @@ def load_history():
     except (OSError, ValueError):
         pass
     changed = False
-    for base in dict.fromkeys(TAB_DIRS.values()):
+    # older versions saved audio-only files under the plain video id: give them the audio key
+    for key, entry in list(history.items()):
+        if not key.startswith("a:") and str(entry.get("path", "")).lower().endswith(AUDIO_EXTS):
+            history.setdefault("a:" + key, entry)
+            del history[key]
+            changed = True
+    bases = [(b, False) for b in dict.fromkeys(TAB_DIRS.values())] + [(b, True) for b in dict.fromkeys(AUDIO_DIRS.values())]
+    for base, audio_folder in bases:
         if not os.path.isdir(base):
             continue
         for root, _dirs, files in os.walk(base):
@@ -322,6 +357,8 @@ def load_history():
                 vid, path = m.group(1), os.path.join(root, f)
                 if len(vid) >= 12:
                     vid = "fb_" + vid
+                if audio_folder or m.group(2).lower() in AUDIO_EXTS:
+                    vid = "a:" + vid
                 entry = history.get(vid)
                 if not entry or not os.path.exists(entry.get("path", "")):
                     history[vid] = {"path": path, "title": f[: m.start()].strip(),
@@ -331,24 +368,38 @@ def load_history():
         _save_history()
 
 
-def existing_file(video_id: str):
-    entry = history.get(video_id)
+def hkey(item_id: str, audio: bool = False) -> str:
+    return ("a:" if audio else "") + item_id
+
+
+def existing_file(item_id: str, audio: bool = False):
+    entry = history.get(hkey(item_id, audio))
     if entry and os.path.exists(entry.get("path", "")):
         return entry["path"]
     return None
 
 
+def mark_downloaded(items):
+    """Tell the page which items are already saved, as video and as MP3."""
+    for it in items:
+        it["downloaded"] = existing_file(it["id"]) is not None
+        it["audio_downloaded"] = existing_file(it["id"], True) is not None
+    return sum(1 for it in items if it["downloaded"])
+
+
 def ensure_downloaded(video_id, folder, quality, title="", channel="", progress_hook=None, url=None):
-    """Download a video unless it was downloaded before. Returns (path, "done"|"skipped")."""
+    """Download a video (or its MP3) unless it was downloaded before. Returns (path, "done"|"skipped")."""
+    audio = is_audio(quality)
+    key = hkey(video_id, audio)
     while True:
         with history_lock:
-            path = existing_file(video_id)
+            path = existing_file(video_id, audio)
             if path:
                 return path, "skipped"
-            event = in_flight.get(video_id)
+            event = in_flight.get(key)
             owner = event is None
             if owner:
-                event = in_flight[video_id] = threading.Event()
+                event = in_flight[key] = threading.Event()
         if not owner:            # same video is downloading in another job: wait, then re-check
             event.wait()
             continue
@@ -356,12 +407,12 @@ def ensure_downloaded(video_id, folder, quality, title="", channel="", progress_
             os.makedirs(folder, exist_ok=True)
             path = download_one(video_id, folder, quality, progress_hook, url)
             with history_lock:
-                history[video_id] = {"path": path, "title": title, "channel": channel, "at": time.time()}
+                history[key] = {"path": path, "title": title, "channel": channel, "at": time.time()}
                 _save_history()
             return path, "done"
         finally:
             with history_lock:
-                in_flight.pop(video_id, None)
+                in_flight.pop(key, None)
             event.set()
 
 
@@ -473,10 +524,9 @@ def api_shorts():
         return jsonify(error=f"চ্যানেলটা পড়া যায়নি: {msg[:300]}"), 502
     except Exception as exc:  # anything unexpected: still answer with a readable message
         return jsonify(error=f"সমস্যা হয়েছে: {str(exc)[:300]}"), 500
-    for sh in shorts:
-        sh["downloaded"] = sh["id"] in history
+    had = mark_downloaded(shorts)
     return jsonify(channel=channel, shorts=shorts, count=len(shorts), type=tab, single=kind == "video",
-                   downloaded=sum(sh["downloaded"] for sh in shorts))
+                   downloaded=had)
 
 
 @app.post("/api/download/<video_id>")
@@ -488,7 +538,7 @@ def api_download_single(video_id):
     quality = data.get("quality") if data.get("quality") in QUALITY_FORMATS else "best"
     channel = safe_filename(str(data.get("channel") or ""), "channel")
     try:
-        path, how = ensure_downloaded(video_id, os.path.join(TAB_DIRS[tab_of(data.get("type"))], channel), quality,
+        path, how = ensure_downloaded(video_id, os.path.join(base_dir(tab_of(data.get("type")), quality), channel), quality,
                                       str(data.get("title") or "")[:200], channel, url=data.get("url"))
     except Exception as exc:
         return jsonify(error=str(exc).replace("ERROR: ", "")[:300]), 502
@@ -498,7 +548,7 @@ def api_download_single(video_id):
 @app.get("/api/file/<video_id>")
 def api_get_file(video_id):
     """Send an already-downloaded file to the browser (e.g. when using the site from a phone)."""
-    path = existing_file(video_id) if ITEM_ID_RE.match(video_id) else None
+    path = existing_file(video_id, request.args.get("audio") == "1") if ITEM_ID_RE.match(video_id) else None
     if not path:
         abort(404)
     return send_file(path, as_attachment=True, download_name=os.path.basename(path))
@@ -592,10 +642,9 @@ def api_fb_list():
     tab = "fb_reels" if reels == len(items) else "fb_videos" if reels == 0 else want
     uploaders = [i["uploader"] for i in items if i["uploader"]]
     page = max(set(uploaders), key=uploaders.count) if uploaders else "Facebook"
-    for i in items:
-        i["downloaded"] = i["id"] in history
+    had = mark_downloaded(items)
     return jsonify(channel={"title": page}, shorts=items, count=len(items), type=tab, failed=failed,
-                   downloaded=sum(i["downloaded"] for i in items))
+                   downloaded=had)
 
 
 @app.post("/api/jobs")
@@ -610,12 +659,14 @@ def api_create_job():
 
     titles = data.get("titles") or {}
     urls = data.get("urls") or {}
+    quality = data.get("quality") if data.get("quality") in QUALITY_FORMATS else "best"
+    tab = tab_of(data.get("type"))
     job_id = uuid.uuid4().hex
     channel_name = safe_filename(str(data.get("channel") or ""), "channel")
     job = {
         "id": job_id,
         "name": str(data.get("name") or "shorts")[:100],
-        "quality": data.get("quality") if data.get("quality") in QUALITY_FORMATS else "best",
+        "quality": quality,
         "ids": ids,
         "items": {v: {"id": v, "title": str(titles.get(v, v))[:200], "status": "queued", "progress": 0,
                       "url": urls.get(v) if is_fb_url(urls.get(v)) else None}
@@ -627,7 +678,7 @@ def api_create_job():
         "zip": None,
         "zip_lock": threading.Lock(),
         "channel": channel_name,
-        "folder": os.path.join(TAB_DIRS[tab_of(data.get("type"))], channel_name),
+        "folder": os.path.join(base_dir(tab, quality), channel_name),
         "dir": tempfile.mkdtemp(prefix=f"job-{job_id[:8]}-", dir=DOWNLOAD_ROOT),
         "created_at": time.time(),
     }
@@ -682,7 +733,8 @@ def api_zip_downloaded():
     """ZIP every already-downloaded short in the given list (works any time, even after cancel)."""
     raw = request.form.get("ids") or (request.get_json(silent=True) or {}).get("ids") or ""
     ids = raw.split(",") if isinstance(raw, str) else raw
-    paths = [p for p in (existing_file(v) for v in ids if isinstance(v, str) and ITEM_ID_RE.match(v)) if p]
+    audio = str(request.form.get("audio") or (request.get_json(silent=True) or {}).get("audio") or "") in ("1", "true")
+    paths = [p for p in (existing_file(v, audio) for v in ids if isinstance(v, str) and ITEM_ID_RE.match(v)) if p]
     if not paths:
         return jsonify(error="এখনো কোনো ভিডিও নামানো হয়নি।"), 404
     name = safe_filename(request.form.get("name") or "shorts", "shorts") + ".zip"
@@ -757,5 +809,6 @@ if __name__ == "__main__":
     print(f"  ▶  Open {url} in your browser  (keep this window open while you use it)")
     print(f"  ▶  Shorts are saved to: {SAVE_DIR}")
     print(f"  ▶  Videos are saved to: {VIDEOS_DIR}")
-    print(f"  ▶  Facebook Reels / Videos: {FB_REELS_DIR} / {FB_VIDEOS_DIR}\n")
+    print(f"  ▶  Facebook Reels / Videos: {FB_REELS_DIR} / {FB_VIDEOS_DIR}")
+    print(f"  ▶  MP3 audio: {AUDIO_DIRS['yt']}  |  {AUDIO_DIRS['fb']}\n")
     app.run(host="0.0.0.0", port=port, debug=False, threaded=True)

@@ -53,6 +53,13 @@ code { background: var(--panel-2); padding: 1px 6px; border-radius: 6px; font-si
 body.fb .tab.active, body.fb .search button, body.fb .primary { background: linear-gradient(135deg, #1877f2, #3b8cff); }
 body.fb .bar span { background: linear-gradient(90deg, #1877f2, #3b8cff); }
 body.fb .pick input { accent-color: #1877f2; }
+.fmt {
+  display: inline-flex; gap: 2px; padding: 3px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 999px;
+}
+.fmtbtn { background: transparent; color: var(--muted); padding: 7px 14px; font-size: 14px; }
+.fmtbtn.active { background: var(--text); color: var(--bg); }
+.fmtbtn:not(.active):hover { color: var(--text); }
 .tabs {
   display: inline-flex; gap: 4px; padding: 4px; margin: 0 auto 16px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 999px;

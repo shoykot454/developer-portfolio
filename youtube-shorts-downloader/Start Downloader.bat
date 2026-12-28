@@ -21,7 +21,7 @@ exit /b 1
 where ffmpeg >nul 2>nul
 if not errorlevel 1 goto have_ffmpeg
 echo.
-echo  WARNING: ffmpeg was not found. Videos may download without sound.
+echo  WARNING: ffmpeg was not found. Videos may download without sound and MP3 will not work.
 echo  Fix: open Command Prompt and run:  winget install ffmpeg
 echo.
 

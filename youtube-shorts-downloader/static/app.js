@@ -15,6 +15,16 @@
   const TABS = ["shorts", "videos", "fb_reels", "fb_videos"];
   let mode = "shorts", listed = "shorts";
   try { const m = localStorage.getItem("ytdl-mode"); if (TABS.includes(m)) mode = m; } catch (e) {}
+  // What to download: the video (MP4) or only its sound (MP3).
+  let fmt = "video";
+  try { if (localStorage.getItem("ytdl-fmt") === "audio") fmt = "audio"; } catch (e) {}
+  const QUALITY_OPTS = {
+    video: [["best", "Best quality (MP4)"], ["1080", "1080p (MP4)"], ["720", "720p (MP4)"], ["480", "480p (MP4)"]],
+    audio: [["audio", "MP3 · ভালো (192 kbps)"], ["audio_320", "MP3 · সেরা (320 kbps)"], ["audio_128", "MP3 · ছোট ফাইল (128 kbps)"]],
+  };
+  const doneKey = (f = fmt) => (f === "audio" ? "audio_downloaded" : "downloaded");
+  const isDone = (s) => !!s[doneKey()];
+  let jobKey = "downloaded";           // which flag the running job sets
   const platformOf = (t) => (t.startsWith("fb_") ? "fb" : "yt");
   const isLandscape = (t) => t === "videos" || t === "fb_videos";
   const word = (t = listed) => ({ shorts: "Shorts", videos: "ভিডিও", fb_reels: "Reels", fb_videos: "ভিডিও" })[t];
@@ -50,8 +60,27 @@
     goBtn.textContent = TEXT[mode].go;
     subEl.innerHTML = TEXT[mode].sub;
     hintEl.innerHTML = HINT[plat];
-    quality.value = mode === "videos" ? "1080" : "best"; // long YouTube videos in 4K can be huge
+    fillQuality();
   }
+  function fillQuality() {
+    quality.innerHTML = "";
+    for (const [value, label] of QUALITY_OPTS[fmt]) quality.add(new Option(label, value));
+    quality.value = fmt === "audio" ? "audio" : mode === "videos" ? "1080" : "best"; // long videos in 4K can be huge
+    document.querySelectorAll(".fmtbtn").forEach((b) => {
+      const on = b.dataset.fmt === fmt;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", on);
+    });
+  }
+  document.querySelectorAll(".fmtbtn").forEach((b) =>
+    b.addEventListener("click", () => {
+      if (b.dataset.fmt === fmt || jobId) return;
+      fmt = b.dataset.fmt;
+      try { localStorage.setItem("ytdl-fmt", fmt); } catch (e) {}
+      fillQuality();
+      if (shorts.length && !results.hidden) { hideStatus(); render(); }   // cards show the new format's state
+    })
+  );
   function setMode(next, relist) {
     if (next === mode || jobId) return;
     mode = next;
@@ -163,12 +192,12 @@ d.querySelector('#x').onclick=()=>d.remove()})()`;
     cards.clear();
     $("#chTitle").textContent = channel.title || word();
     grid.classList.toggle("landscape", isLandscape(listed));
-    const had = shorts.filter((s) => s.downloaded).length;
+    const had = shorts.filter(isDone).length;
     $("#chCount").textContent = had
       ? `${shorts.length} টি ${word()} · ${shorts.length - had} টি নতুন · ${had} টি আগে নামানো`
       : `${shorts.length} টি ${word()}`;
     jobBox.hidden = true;
-    if (had === shorts.length) showStatus(`✓ এখানের সব ${word()} আগেই নামানো আছে — নতুন কিছু নেই।`);
+    if (had === shorts.length) showStatus(`✓ এখানের সব ${word()} আগেই নামানো আছে${fmt === "audio" ? " (MP3 হিসেবে)" : ""} — নতুন কিছু নেই।`);
 
     const frag = document.createDocumentFragment();
     for (const s of shorts) {
@@ -190,7 +219,7 @@ d.querySelector('#x').onclick=()=>d.remove()})()`;
       node.querySelector(".title").title = s.title;
       node.querySelector(".views").textContent = fmtViews(s.views);
       const cb = node.querySelector(".pick input");
-      if (s.downloaded) markDownloaded(node, "✓ আগে নামানো");
+      if (isDone(s)) markDownloaded(node, "✓ আগে নামানো");
       cb.addEventListener("change", () => { node.classList.toggle("off", !cb.checked); updateCount(); });
       node.querySelector(".dl").addEventListener("click", () => downloadSingle(s, node));
       cards.set(s.id, node);
@@ -213,10 +242,10 @@ d.querySelector('#x').onclick=()=>d.remove()})()`;
   }
   function updateCount() {
     const n = selectedIds().length;
-    dlAll.textContent = `সিলেক্টেড ${n} টি ডাউনলোড`;
-    const had = shorts.filter((s) => s.downloaded).length;
+    dlAll.textContent = `সিলেক্টেড ${n} টি ${fmt === "audio" ? "অডিও " : ""}ডাউনলোড`;
+    const had = shorts.filter(isDone).length;
     zipAll.hidden = had === 0;
-    zipAll.textContent = `📦 নামানো ${had} টি ZIP হিসেবে নিন`;
+    zipAll.textContent = `📦 নামানো ${had} টি ${fmt === "audio" ? "অডিও " : ""}ZIP হিসেবে নিন`;
     dlAll.disabled = n === 0 || !!jobId;
     const fresh = shorts.filter((s) => !cards.get(s.id).classList.contains("had"));
     const freshSel = fresh.filter((s) => cards.get(s.id).querySelector(".pick input").checked).length;
@@ -242,13 +271,13 @@ d.querySelector('#x').onclick=()=>d.remove()})()`;
 
   // ZIP of everything already downloaded from this channel — works any time (even after cancel).
   zipAll.addEventListener("click", () => {
-    const ids = shorts.filter((s) => s.downloaded).map((s) => s.id);
+    const ids = shorts.filter(isDone).map((s) => s.id);
     if (!ids.length) return;
     const form = document.createElement("form");
     form.method = "POST";
     form.action = "/api/zip";
     form.target = "dlframe";
-    for (const [k, v] of [["ids", ids.join(",")], ["name", `${channel.title || "channel"} ${listed}`]]) {
+    for (const [k, v] of [["ids", ids.join(",")], ["audio", fmt === "audio" ? "1" : "0"], ["name", `${channel.title || "channel"} ${listed}${fmt === "audio" ? " audio" : ""}`]]) {
       const input = document.createElement("input");
       input.type = "hidden"; input.name = k; input.value = v;
       form.appendChild(input);
@@ -256,7 +285,7 @@ d.querySelector('#x').onclick=()=>d.remove()})()`;
     document.body.appendChild(form);
     form.submit();
     form.remove();
-    showStatus(`<span class="spinner"></span>${ids.length} টি ভিডিওর ZIP বানানো হচ্ছে… বড় হলে কয়েক মিনিট লাগতে পারে, তারপর ডাউনলোড নিজে থেকে শুরু হবে।`);
+    showStatus(`<span class="spinner"></span>${ids.length} টি ফাইলের ZIP বানানো হচ্ছে… বড় হলে কয়েক মিনিট লাগতে পারে, তারপর ডাউনলোড নিজে থেকে শুরু হবে।`);
     setTimeout(hideStatus, 15000);
   });
 
@@ -273,10 +302,10 @@ d.querySelector('#x').onclick=()=>d.remove()})()`;
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Download failed");
-      s.downloaded = true;
+      s[doneKey()] = true;
       markDownloaded(node, data.status === "skipped" ? "✓ আগেই নামানো ছিল (আবার নামানো হয়নি)" : "✓ ফোল্ডারে সেভ হয়েছে");
       const link = document.createElement("a");
-      link.href = `/api/file/${s.id}`;
+      link.href = `/api/file/${s.id}${fmt === "audio" ? "?audio=1" : ""}`;
       link.textContent = " · ফাইল নিন";
       link.className = "filelink";
       node.querySelector(".state").appendChild(link);
@@ -298,11 +327,12 @@ d.querySelector('#x').onclick=()=>d.remove()})()`;
       const res = await fetch("/api/jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids, titles, urls: Object.fromEntries(shorts.filter((s) => ids.includes(s.id)).map((s) => [s.id, s.url])), quality: quality.value, type: listed, channel: channel.title || "channel", name: `${channel.title || "channel"} ${listed}` }),
+        body: JSON.stringify({ ids, titles, urls: Object.fromEntries(shorts.filter((s) => ids.includes(s.id)).map((s) => [s.id, s.url])), quality: quality.value, type: listed, channel: channel.title || "channel", name: `${channel.title || "channel"} ${listed}${fmt === "audio" ? " audio" : ""}` }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not start");
       jobId = data.id;
+      jobKey = doneKey();
       jobBox.hidden = false;
       zipLink.hidden = true;
       openFolder.hidden = true;
@@ -341,7 +371,7 @@ d.querySelector('#x').onclick=()=>d.remove()})()`;
         if (!node) continue;
         if (it.status === "done" || it.status === "skipped") {
           const s = shorts.find((x) => x.id === it.id);
-          if (s) s.downloaded = true;
+          if (s) s[jobKey] = true;
           markDownloaded(node, it.status === "done" ? "✓ সম্পন্ন" : "✓ আগেই নামানো ছিল (আবার নামানো হয়নি)");
         }
         else if (it.status === "error") setCardState(node, "✗ " + (it.error || "ব্যর্থ"), "err");

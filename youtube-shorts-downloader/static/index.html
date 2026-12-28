@@ -72,13 +72,11 @@
         </div>
         <div class="actions">
           <label class="check"><input type="checkbox" id="selectAll" checked /> সব সিলেক্ট</label>
-          <select id="quality" title="Quality">
-            <option value="best">Best quality (MP4)</option>
-            <option value="1080">1080p (MP4)</option>
-            <option value="720">720p (MP4)</option>
-            <option value="480">480p (MP4)</option>
-            <option value="audio">শুধু অডিও (M4A)</option>
-          </select>
+          <div class="fmt" role="tablist" aria-label="ভিডিও না অডিও">
+            <button type="button" class="fmtbtn active" role="tab" data-fmt="video">🎬 ভিডিও</button>
+            <button type="button" class="fmtbtn" role="tab" data-fmt="audio">🎵 অডিও (MP3)</button>
+          </div>
+          <select id="quality" title="Quality"></select>
           <button id="zipAll" class="ghost" hidden title="এই চ্যানেলের যতগুলো নামানো আছে সব একটা ZIP-এ">📦 ZIP</button>
           <button id="dlAll" class="primary">সিলেক্টেড ডাউনলোড</button>
         </div>
@@ -103,7 +101,7 @@
 
   <footer class="foot">
     শুধু নিজের কনটেন্ট বা যেগুলো ডাউনলোডের অনুমতি আছে সেগুলো ডাউনলোড করুন। কপিরাইট এবং YouTube ও Facebook-এর নিয়ম মেনে চলুন।
-    <span class="ver">ভার্সন <span id="ver">3.2 · YouTube + Facebook</span></span>
+    <span class="ver">ভার্সন <span id="ver">3.3 · YouTube + Facebook + Audio</span></span>
   </footer>
 
   <iframe name="dlframe" id="dlframe" hidden title="download"></iframe>
