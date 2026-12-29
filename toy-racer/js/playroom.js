@@ -28,7 +28,7 @@ const brickG = (nx, nz, c, h = .72) => { const L = [paintG(rbox(nx * .6 - .02, h
 let ready = false; const D = {};
 export function playMaterials() {
   if (ready) return; ready = true; const P = (o, x) => patch(new THREE.MeshPhysicalMaterial({ roughness: .30, clearcoat: .7, clearcoatRoughness: .12, envMapIntensity: 1, ...o }), x);
-  MAT.toy = P({ vertexColors: true }); MAT.abc = P({ map: blocks(), roughness: .5, clearcoat: .25 }); MAT.book = P({ map: spines(), roughness: .55, clearcoat: .2 }); MAT.rule = P({ map: rule(), roughness: .35 }); MAT.toyS = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75 }));
+  MAT.toy = P({ vertexColors: true }, { surf: 1 }); MAT.abc = P({ map: blocks(), roughness: .5, clearcoat: .25 }); MAT.book = P({ map: spines(), roughness: .55, clearcoat: .2 }); MAT.rule = P({ map: rule(), roughness: .35 }); MAT.toyS = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75 }), { surf: 1 });
   MAT.wallp = patch(new THREE.MeshStandardMaterial({ map: paper(), roughness: .95 })); MAT.rug = patch(new THREE.MeshStandardMaterial({ map: rug(), roughness: 1 })); MAT.parq = patch(new THREE.MeshStandardMaterial({ map: TEX.wood, normalMap: TEX.wood_n, roughness: .38, color: 0xc98f5c }));
   MAT.ceil = patch(new THREE.MeshStandardMaterial({ color: 0xf6f0e2, roughness: 1, emissive: 0xf6f0e2, emissiveIntensity: .25 }));
   MAT.pane = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }); MAT.lampG = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });

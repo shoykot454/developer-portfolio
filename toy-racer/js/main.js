@@ -135,7 +135,7 @@ const MID = { sun: new THREE.Color(0xffffff), hemi: [new THREE.Color(0xffffff), 
 function setWorld(w, look = 0, quiet) {
   G.world = w; if (W) stage.scene.remove(W.root); W = makeWorld(w); stage.scene.add(W.root); const K = W.now = W.looks[look], L = W.light = K.light, s = stage;
   W.fog.color.set(K.fog[0]); W.fog.near = K.fog[1]; W.fog.far = K.fog[2]; W.look(K); s.scene.fog = W.fog; W.shots ??= []; s.scene.environment = W.shots[look] ?? W.env; NOW.sun.set(L.sun); NOW.a.set(L.hemi[0]); NOW.b.set(L.hemi[1]);
-  U.uGoboK.value = L.gobo; U.uSun.value.set(...L.dir).normalize(); U.uTrans.value = L.trans ?? 1; U.uHead.value.w = 0; trail.m.uniforms.lum.value = K.head ? K.lum ?? .3 : 1; s.plane = G.world === 1 ? W.waterY + .22 : null; if (!quiet) snd.world(K.rain ? 1 : 0); light(0, 0);
+  U.uGoboK.value = L.gobo; U.uSun.value.set(...L.dir).normalize(); U.uTrans.value = L.trans ?? 1; U.uHead.value.w = 0; trail.m.uniforms.lum.value = K.lum ?? (K.head ? .3 : 1); s.plane = G.world === 1 ? W.waterY + .22 : null; if (!quiet) snd.world(K.rain ? 1 : 0); light(0, 0);
 }
 /** Blends the light of this world into that of the tunnel (g: how far inside, low: how much is overhead). */
 function light(g, low) {
@@ -262,7 +262,7 @@ function handle(ev) {
     else if (k === 'splash') { snd.splash(); burst(C.pool); } else if (k === 'bump') { buzz(30); snd.bump(); cam.shake = .12; } else if (k === 'crash') { crash(a, e[2]); return true; } }
 }
 // ---- what the wheels throw up. Drops leave the tyres sideways and backwards; the car drives away from them.
-const CLEAR = [.80, .88, .92], BROWN = [.15, .078, .038], GROUND = { mud: [.026, .0130, .0064], soil: [.052, .0235, .0105], earth: [.12, .062, .034], sand: [.30, .20, .105] }, tone = o => o?.paint ?? (o?.mud ? BROWN : CLEAR);
+const CLEAR = [.80, .88, .92], BROWN = [.15, .078, .038], GROUND = { mud: [.026, .0130, .0064], soil: [.052, .0235, .0105], earth: [.12, .062, .034], sand: [.27, .165, .078] }, tone = o => o?.paint ?? (o?.mud ? BROWN : CLEAR);
 function fling(n, col, f, big = 1, solid = false) {
   const clear = col === CLEAR; for (let i = 0; i < n; i++) { const s = i % 2 ? 1 : -1, back = rnd() < .6, side = rr(.3, 1); fx.emit(C.x + s * rr(.40, .56), C.y + rr(.03, .14), -C.d + (back ? .58 : -.40) + rr(-.08, .08), s * side * rr(1.2, 4.6) * f + C.vx * .4, rr(1.0, 4.4) * f * (1.15 - side * .35), -C.v * rr(back ? .50 : .70, back ? .86 : .97), rr(.020, .058) * big * (rnd() < .10 ? 1.8 : 1), rr(.35, .75), col, clear ? .9 : .97, solid || !clear && i % 3 === 0 ? 0 : .6, 12.5); }
   if (!solid && rnd() < n * .10) for (const s of [-1, 1]) fx.emit(C.x + s * .55, C.y + .10, -C.d + .55, s * rr(.8, 2.2) * f, rr(.5, 1.3) * f, -C.v * rr(.6, .85), rr(.16, .30) * big, rr(.25, .42), clear ? [.80, .87, .90] : col, clear ? .085 : .10, 1, 3, 1.8); // the fine mist in between
@@ -456,7 +456,7 @@ function controls() {
     auto: v => { G.ai = !v; if (G.ai) driver.reset(); else tilt.center?.(); $('autoB').setAttribute('aria-pressed', String(G.ai)); }, buzz: v => { fxOn.buzz = !v; }, race: v => { races = !v; if (v) rivals.off(); }, words: v => { fxOn.words = !v; }, map: (v, by) => { wish = v; if (by && G.mode === 'title') load(first(), 0); }, honk: v => { $('hornB').hidden = !!v; },
     gfx: v => stage.quality(v), blur: v => { fxOn.blur = !v; }, shake: v => { fxOn.shake = !v; } };
   if (store.get('pic') === 2 && !store.get('gfx')) store.set('gfx', 4); // the older HD / Fast switch
-  stage.onStep = t => store.set('autoTier', t + 1);
+  stage.onStep = t => store.set('autoTier', t + 1); stage.onSharp = (k, up) => { store.set('sharp', k); if (!up) store.set('sharpTop', k); };
   const set = new Settings($('sList'), store, (k, v, by) => { if (by) { snd.init(); say(''); } DO[k](v, by); if (by && (k === 'finger' || k === 'tilt')) oneWay(); if (by && k === 'vol') snd.coin?.(1); }); set.all(); oneWay(); say('');
   const open = v => { show('settings', v); $(G.mode)?.classList.toggle('on', !v); if (v) { say(''); $('sList').scrollTop = 0; } };
   $('toS').onclick = $('toS2').onclick = () => { snd.init(); open(true); }; $('sBack').onclick = () => open(false); $('sReset').onclick = () => { set.reset(); say('Everything is back to its defaults.'); };

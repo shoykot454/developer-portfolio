@@ -25,9 +25,9 @@ export const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
 // ------------------------------------------------------------ textures
 export const TEX = {};
-const SURF = ['wood', 'soil', 'pebbles', 'stone', 'moss', 'terracotta', 'paving', 'herb', 'wicker', 'toad', 'skin'];
+const SURF = ['wood', 'soil', 'pebbles', 'stone', 'moss', 'terracotta', 'paving', 'herb', 'wicker', 'toad', 'skin', 'sand'];
 const CUT = ['tomleaf', 'vine', 'lettuce', 'leafs', 'reeds', 'cup', 'dill', 'clover'];
-const PLAIN = ['trees', 'backdrop', 'storm', 'day', 'gobo', 'rust'], DATA = ['water_n', 'wood_r'];
+const PLAIN = ['trees', 'backdrop', 'storm', 'day', 'gobo', 'rust'], DATA = ['water_n', 'wood_r', 'surf'];
 // Phones share memory with the graphics chip: keep colour sharp there, halve the bump and gloss maps.
 function shrink(img, max) {
   const k = Math.min(1, max / Math.max(img.width, img.height)); if (k === 1) return img;
@@ -45,20 +45,26 @@ export async function loadTextures(onProgress) {
   CUT.forEach(k => { add(k, true, false); add(k + '_n', false, false); });
   PLAIN.forEach(k => add(k, k !== 'gobo', true));
   DATA.forEach(k => add(k, false, true));
-  await Promise.all(jobs);
+  await Promise.all(jobs); U.uSurf.value = grain(TEX.surf.image);
+}
+/** The grain of ten kinds of surface (tools/render/surfaces.py), one above the other in a picture, as a stack the shader can pick from. */
+function grain(img) {
+  const S = img.width >> 1, n = Math.round(img.height / S), c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); const p = g.getImageData(0, 0, c.width, c.height).data, a = new Uint8Array(S * S * n * 2);
+  for (let y = 0, k = 0; y < S * n; y++) for (let x = 0; x < S; x++) { a[k++] = p[(y * c.width + x) * 4]; a[k++] = p[(y * c.width + x + S) * 4]; }
+  const t = new THREE.DataArrayTexture(a, S, S, n); t.format = THREE.RGFormat; t.unpackAlignment = 1; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = SLIM ? 2 : 8; t.needsUpdate = true; return t;
 }
 
 /** The game opens with small pictures. For the HD setting the full ones take their place one by one, afterwards. `users` lists every texture in use. */
 export function* sharpen(users) {
   if (SLIM) return; for (const [key, t] of Object.entries(TEX)) { if (!t.userData.file) continue;
-    const img = new Image(); let ok = false; yield new Promise(f => { img.onload = () => { ok = true; f(); }; img.onerror = f; img.src = `tex/${key}.webp`; }); if (!ok || img.width <= t.image.width) continue; yield img.decode?.().catch(() => { });
+    const img = new Image(); let ok = false; yield new Promise(f => { img.onload = () => { ok = true; f(); }; img.onerror = f; img.src = `tex/${key}.webp`; }); if (!ok || img.width <= t.image.width) continue; if (key === 'surf') { const old = U.uSurf.value; U.uSurf.value = grain(img); old.dispose(); yield; continue; } yield img.decode?.().catch(() => { });
     const old = t.source, next = new THREE.Source(isTouch ? shrink(img, t.colorSpace === THREE.SRGBColorSpace ? 2048 : 1024) : img); for (const u of new Set([t, ...users()])) if (u.source === old) { u.dispose(); u.source = next; u.needsUpdate = true; } yield;
   }
 }
 
 // ------------------------------------------------------------ materials
 // Shared uniforms: leaf-shaped sunlight ("gobo"), wind and time.
-export const U = { uGobo: { value: null }, uGoboK: { value: 1 }, uTime: { value: 0 }, uMoss: { value: null }, uMir: { value: null }, uMirM: { value: new THREE.Matrix4() }, uMirK: { value: 0 }, uMud: { value: 0 }, uTrans: { value: 1 }, uHead: { value: new THREE.Vector4() }, uHeadD: { value: new THREE.Vector3(0, 0, -1) }, uSun: { value: new THREE.Vector3(.5, .8, -.3) } };
+export const U = { uSurf: { value: null }, uGobo: { value: null }, uGoboK: { value: 1 }, uTime: { value: 0 }, uMoss: { value: null }, uMir: { value: null }, uMirM: { value: new THREE.Matrix4() }, uMirK: { value: 0 }, uMud: { value: 0 }, uTrans: { value: 1 }, uHead: { value: new THREE.Vector4() }, uHeadD: { value: new THREE.Vector3(0, 0, -1) }, uSun: { value: new THREE.Vector3(.5, .8, -.3) } };
 
 const LIGHT_CHUNK = THREE.ShaderChunk.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );',
@@ -73,7 +79,7 @@ float dapple(vec3 wp){
   return mix(1., clamp(g*.95+h*.7-.36,0.02,1.)*1.12, uGoboK);
 }`;
 /** Standard material with dappled sunlight; opts.sway bends foliage, opts.flow scrolls water. */
-export function patch(m, { sway = 0, flow = 0, trans = 0, fadeNear = 0, moss = 0, wet = 0, cover = 0, tri = 0, det = 0, dk = .8, mud = 0 } = {}) {
+export function patch(m, { sway = 0, flow = 0, trans = 0, fadeNear = 0, moss = 0, wet = 0, cover = 0, tri = 0, det = 0, dk = .8, mud = 0, surf = 0 } = {}) {
   if (SLIM) det = 0;
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, U);
@@ -132,6 +138,7 @@ float dapple(`)
        float mudK = smoothstep(.50, .66, mudN*.62 + (1. - smoothstep(.12, .56, vLP.y))*uMud*.52) * min(1., uMud*4.); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.13,.072,.040)*(.55 + mudN), mudK*.94); roughnessFactor = mix(roughnessFactor, .97, mudK);`)
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= 1. - mudK;\n#endif\nmaterial.specularColor *= 1. - .7*mudK;');
     }
+    if (surf) grainy(s);
     if (sway) s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uTime;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -142,8 +149,29 @@ float dapple(`)
         #endif
         transformed.x += sin(uTime*1.9+ph)*${sway.toFixed(3)}*uv.y; transformed.z += cos(uTime*1.4+ph)*${(sway * .6).toFixed(3)}*uv.y;`);
   };
-  m.customProgramCacheKey = () => [sway, flow, trans, fadeNear, moss, wet, cover, tri, det, dk, mud].join();
+  m.customProgramCacheKey = () => [sway, flow, trans, fadeNear, moss, wet, cover, tri, det, dk, mud, surf].join();
   return m;
+}
+/** What each kind of surface is like: size of the grain, how much it shows in colour and in relief, roughness, metal, gloss coat. The number is in the vertices (aS). */
+const KIND = [ // 0 enamel 1 wood 2 clay 3 straw 4 cloth 5 sand 6 fibre 7 metal 8 crumb 9 shell 10 glass 11 leaf 12 skin 13 fruit 14 painted wood 15 onion skin
+  [.30, .35, .004, .0, 0, 1], [.34, 1.1, .030, .72, 0, .12], [.45, .9, .022, .85, 0, .06], [.62, 1.3, .060, .95, 0, 0], [1.15, 1.0, .016, .95, 0, 0], [.55, .9, .035, .98, 0, 0], [.55, 1.0, .030, .80, 0, .1], [.40, .5, .004, .30, .85, .4],
+  [.60, 1.0, .050, .92, 0, 0], [.50, 1.0, .006, .55, 0, .25], [.30, .25, .0, .06, 0, 1], [.80, .8, .020, .55, 0, .15], [.50, .35, .004, .62, 0, .1], [.55, .7, .008, .32, 0, .8], [.34, .45, .014, .50, 0, .35], [.42, .9, .012, .34, 0, .5]];
+const LAYER = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 6, 0, 9, 1, 6];
+function grainy(s) {
+  const f = v => v.toFixed(4); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aS; varying float vS; varying vec3 vSP, vSN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvS = aS; vSP = position; vSN = normal;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+    uniform mediump sampler2DArray uSurf; varying float vS; varying vec3 vSP, vSN;
+    const vec4 KA[${KIND.length}] = vec4[](${KIND.map((k, i) => `vec4(${f(k[0])},${f(k[1])},${f(k[2])},${f(LAYER[i])})`)}); const vec3 KB[${KIND.length}] = vec3[](${KIND.map(k => `vec3(${f(k[3])},${f(k[4])},${f(k[5])})`)});`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+    int kS = int(vS + .5); vec4 kA = KA[kS]; vec3 kB = KB[kS]; vec3 kP = vSP*kA.x, kW = abs(normalize(vSN)); float kFar = smoothstep(46., 9., vViewPosition.z);
+    ${SLIM ? 'vec2 kT = texture(uSurf, vec3(kW.y > max(kW.x, kW.z) ? kP.xz : kW.x > kW.z ? kP.zy : kP.xy, kA.w)).rg;' : 'kW = pow(kW, vec3(6.)); kW /= kW.x + kW.y + kW.z; vec2 kT = texture(uSurf, vec3(kP.zy, kA.w)).rg*kW.x + texture(uSurf, vec3(kP.xz, kA.w)).rg*kW.y + texture(uSurf, vec3(kP.xy, kA.w)).rg*kW.z;'}
+    diffuseColor.rgb *= clamp(1. + (kT.r - .5)*2.*kA.y*(.35 + .65*kFar), .25, 1.8);
+    if (kS == 10) { float kN = saturate(dot(normalize(vNormal), normalize(vViewPosition))); diffuseColor.rgb = mix(diffuseColor.rgb*.30, pow(diffuseColor.rgb, vec3(.72))*1.25, smoothstep(.25, .95, kN)); }`)
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (kS > 0) roughnessFactor = kB.x; roughnessFactor = clamp(roughnessFactor + (.5 - kT.r)*.35, .04, 1.);')
+    .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = kB.y;')
+    .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= kB.z;\n#endif');
+  if (!SLIM) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+    if (kFar > 0.) { vec3 kX = dFdx(-vViewPosition), kY = dFdy(-vViewPosition), kR1 = cross(kY, normal), kR2 = cross(normal, kX); float kD = dot(kX, kR1), kH = kT.g*kA.z*kFar; vec3 kG = sign(kD)*(dFdx(kH)*kR1 + dFdy(kH)*kR2); normal = normalize(abs(kD)*normal - clamp(kG, -abs(kD)*1.2, abs(kD)*1.2)); }`);
 }
 export const MAT = {};
 const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = ANISO; return t; };
@@ -204,6 +232,8 @@ export function buildMaterials() {
   MAT.reeds = leaf('reeds', .08, .09, { color: 0xc9c4b4, roughness: .72, normalScale: N(.45) }); MAT.cup = leaf('cup', .12, .07, { roughness: .4, color: 0xffd9a0 }); MAT.clover = leaf('clover', .12, .04, { roughness: .6 });
 }
 
+/** On a phone that runs smoothly the picture gets sharper in these steps. */
+const RISE = [1, 1.18, 1.36, 1.55];
 // ------------------------------------------------------------ renderer + post
 export class Stage {
   constructor(canvas) {
@@ -214,7 +244,7 @@ export class Stage {
     const sh = this.sun.shadow; sh.bias = -.0006; sh.normalBias = .035; sh.radius = 3;
     Object.assign(sh.camera, { left: -13, right: 13, top: 22, bottom: -9, near: 1, far: 70 });
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x445522, 1); this.scene.add(this.sun, this.sun.target, this.hemi);
-    this.auto = QUALITY.auto; this.tier = QUALITY.tier; this.scale = 1; this.ms = []; this.slow = 0;
+    this.auto = QUALITY.auto; this.tier = QUALITY.tier; this.top = saved('sharpTop') || 9; this.scale = this.auto && this.tier && saved('sharp') > 1 ? RISE[saved('sharp') - 1] ?? 1 : 1; this.good = 0; this.ms = []; this.slow = 0;
     this.blur = 0; this.fade = 1; this.flash = 0; this.focus = new THREE.Vector2(.5, .5);
     this._post(); this.resize(); addEventListener('resize', () => this.resize());
   }
@@ -264,7 +294,7 @@ export class Stage {
     const w = innerWidth, h = innerHeight; this.w = w; this.h = h; const t = this.tier; this.ao = t === 0;
     const sh = this.sun.shadow, size = [isTouch ? 2048 : 4096, 1024, 768][t]; if (sh.mapSize.x !== size) { sh.mapSize.setScalar(size); sh.map?.dispose(); sh.map = null; }
     const taps = [8, 4, 3][t]; if (this.mOut.defines.TAPS !== taps) { this.mOut.defines = { TAPS: taps, ...(t ? {} : { AO: 1 }) }; this.mOut.needsUpdate = true; }
-    this.pr = this.fixed ?? Math.min(devicePixelRatio || 1, 3, Math.sqrt([isTouch ? 2.4e6 : 3.7e6, 1e6, 5.5e5][t] / (w * h))) * this.scale;
+    const room = Math.sqrt([isTouch ? 2.4e6 : 3.7e6, 1e6, 5.5e5][t] / (w * h)), most = Math.min(devicePixelRatio || 1, 3); this.pr = this.fixed ?? (this.scale > 1 ? Math.min(most, room * this.scale) : Math.min(most, room) * this.scale); this.full = this.pr >= most - .01;
     this.r.setPixelRatio(this.pr); this.r.setSize(w, h, false);
     const W = Math.floor(w * this.pr), H = Math.floor(h * this.pr), T = THREE.HalfFloatType;
     this.rt?.depthTexture?.dispose(); this.rt?.dispose(); this.b1?.dispose(); this.b2?.dispose();
@@ -279,7 +309,9 @@ export class Stage {
   steps() { const s = []; for (let t = this.auto ? QUALITY.first : this.tier; t <= (this.auto ? 2 : this.tier); t++) s.push([t, 1], [t, .82]); s.push([s[s.length - 1][0], .68]); return s; }
   adapt(ms) {
     if (this.lock) return; const a = this.ms; a.push(Math.min(ms, 250)); if (a.length < 40) return;
-    const m = a.slice(10).sort((x, y) => x - y)[15]; this.ms = []; if (m < 21) { this.slow = 0; return; }
+    const b = a.slice(10).sort((x, y) => x - y), m = b[15], late = b[26]; this.ms = [];
+    if (this.scale > 1 && (m > 19 || late > 27)) { if (++this.slow < 2 && m < 28) return; const k = Math.max(0, RISE.indexOf(this.scale) - 1); this.top = k + 1; this.good = 0; this.use(this.tier, RISE[k]); this.onSharp?.(this.top); return; } // that was a little too much: back one step, and stay there
+    if (m < 21) { this.slow = 0; this.good = m < 18 && late < 21 ? this.good + 1 : 0; const k = RISE.indexOf(this.scale) + 1; if (this.auto && this.tier && !this.full && this.good > 7 && k > 0 && k < Math.min(RISE.length, this.top)) { this.good = 0; this.use(this.tier, RISE[k]); this.onSharp?.(k + 1, true); } return; }
     if (++this.slow < 2 && m < 40) return; this.slow = 1;
     const S = this.steps(); let k = S.findIndex(([t, v]) => t === this.tier && v === this.scale); this.from ??= [k, m];
     if (k < S.length - 1) k++; else { this.lock = true; if (Math.abs(m - 33.3) < 2 && Math.abs(this.from[1] - 33.3) < 2) k = this.from[0]; else return; }
@@ -287,7 +319,7 @@ export class Stage {
   }
   use(tier, scale = 1) { this.tier = QUALITY.tier = tier; this.scale = scale; this.ms = []; this.resize(); }
   /** 0 = automatic, 1 = HD, 2 = Medium, 3 = Low */
-  quality(v) { const auto = v === 0, t = auto ? Math.max(QUALITY.first, saved('autoTier') - 1) : v - 1; this.auto = auto; this.lock = false; this.slow = 0; this.from = undefined; if (t !== this.tier || this.scale !== 1) this.use(t); }
+  quality(v) { const auto = v === 0, t = auto ? Math.max(QUALITY.first, saved('autoTier') - 1) : v - 1; this.auto = auto; this.lock = false; this.slow = this.good = 0; this.from = undefined; if (t !== this.tier || this.scale !== 1) this.use(t); }
   /** Prepares an object's shaders without stopping the game; it is shown once they are ready. */
   warm(o) {
     const r = this.r, was = r.getRenderTarget(); r.setRenderTarget(this.rt); const p = r.compileAsync(o, this.cam, this.scene); r.setRenderTarget(was); o.visible = false; const on = () => { o.visible = true; }; p.then(on, on); setTimeout(on, 1500);

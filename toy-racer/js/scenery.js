@@ -2,8 +2,8 @@
 import { THREE, MAT, QUALITY, TEX, rnd, rr, pick, patch } from './core.js';
 import { G, mtx, inst, tint, beam, mergeGeometries, noise } from './props.js';
 const PI = Math.PI, LEN = 26, COUNT = 10;
-const lod = (n, o) => { o.name = n; return o; }; // 'hi' parts are drawn close to the car, 'lo' parts further away
-const detail = (c, d) => { const a = c.userData.i * LEN - d, hi = a < [46, 24, 12][QUALITY.tier] && a > -34; if (c.userData.hi !== hi) { c.userData.hi = hi; for (const o of c.children) if (o.name) o.visible = (o.name === 'hi') === hi; } };
+export const lod = (n, o) => { o.name = n; return o; }; // 'hi' parts are drawn close to the car, 'lo' parts further away
+export const detail = (c, d) => { const a = c.userData.i * LEN - d, hi = a < [46, 24, 12][QUALITY.tier] && a > -34; if (c.userData.hi !== hi) { c.userData.hi = hi; for (const o of c.children) if (o.name) o.visible = (o.name === 'hi') === hi; } };
 
 export function sky(tex, tintHex, k = 1, con = 1) {
   const g = new THREE.SphereGeometry(200, 40, 20, 0, PI * 2, 0, PI * .56), m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { t: { value: tex }, k: { value: k }, n: { value: con }, c: { value: new THREE.Color(tintHex) } }, vertexShader: 'varying vec2 u; void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform sampler2D t; uniform float k,n; uniform vec3 c; varying vec2 u; void main(){ vec3 s=texture2D(t,vec2(u.x*2.,u.y)).rgb; s=max(vec3(.02),mix(vec3(.31,.35,.41),s,n)); gl_FragColor=vec4(s*c*k,1.);}' });
