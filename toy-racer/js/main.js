@@ -1,4 +1,4 @@
-import { THREE, Stage, loadTextures, buildMaterials, patch, TEX, MAT, U, clamp, lerp, damp, smooth, rr, rnd, isTouch, QUALITY } from './core.js';
+import { THREE, Stage, loadTextures, sharpen, buildMaterials, patch, TEX, MAT, U, clamp, lerp, damp, smooth, rr, rnd, seed, isTouch, QUALITY } from './core.js';
 import { buildGeometry } from './props.js';
 import { buildCar, Tracks, Particles } from './car.js';
 import { Track, course, extraMaterials, speedAt, GRAV, WORLDS } from './track.js';
@@ -14,6 +14,12 @@ import { Air, PRIZES, capsule, spot, bubble, goal } from './extras.js';
 const $ = id => document.getElementById(id), bn = String;
 import { bolt, flames } from './turbo.js';
 import { Tilt } from './steer.js';
+import { loopGate, loopRide } from './stunts.js';
+import { Rivals } from './rivals.js';
+import { Later, capture } from './warm.js';
+import { Replay } from './replay.js';
+import { Daily, GIFTS } from './daily.js';
+import { STYLE, chosen, owns, own, dress } from './style.js';
 import { Settings } from './settings.js';
 const store = { get: k => { try { return +localStorage.getItem('toyrace.' + k) || 0; } catch { return 0; } }, set: (k, v) => { try { localStorage.setItem('toyrace.' + k, v); } catch { } } };
 const V3 = THREE.Vector3, snd = new Sound(), fxOn = { blur: true, shake: true, buzz: true }, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -22,13 +28,17 @@ let stage, next = null, track, car, trail, fx, rain, air, shell, worlds = [], W;
 const G = { mode: 'load', world: 0, round: 0, lives: 3, stars: 0, base: 0, t: 0, best: store.get('best'), bank: store.get('bank'), own: store.get('own') | 1, car: 0, pick: 0 };
 G.car = clamp(store.get('car'), 0, CARS.length - 1); if (!(G.own >> G.car & 1)) G.car = 0;
 const perk = k => CARS[G.car].perk[k];
-const C = { x: 0, d: 0, y: 0, vy: 0, h: 0, vx: 0, v: 0, air: false, airT: 0, kind: 'wood', slip: 0, g0: 0, pitch: 0, roll: 0, sq: 0, sqv: 0, steer: 0, wetT: 0, combo: 0, carry: 0, boost: 0 };
+const C = { x: 0, d: 0, y: 0, vy: 0, h: 0, vx: 0, v: 0, air: false, airT: 0, kind: 'wood', slip: 0, g0: 0, pitch: 0, roll: 0, sq: 0, sqv: 0, steer: 0, wetT: 0, combo: 0, carry: 0, boost: 0, big: 0, loop: null };
 // the chase: one of the CHASERS runs behind the car and strikes at the circle on the ground
 const CH = { on: false, mode: '', t: 0, gap: 20, x: 0, lx: 0, lock: 0, aim: 0, hit: 0, warn: 0, n: 0, kind: 0, auto: 0, f: 0, spin: 0 };
 let tilt, startGame;
 // what the player holds: a shield (0 or 1), and seconds left of the magnet and of double stars
-const P = { shield: 0, magnet: 0, double: 0, turbo: 0 }, driver = new Driver();
-const RUN = () => ({ stars: 0, caps: 0, close: 0, dodge: 0, pins: 0, land: 0, dist: 0, clean: 0, from: 0 }); let run = RUN(), aim = goal(store.get('goal')), near = 0;
+const P = { shield: 0, magnet: 0, double: 0, turbo: 0, giant: 0 }, driver = new Driver(), replay = new Replay(), daily = new Daily(store); let rivals, races = true, wear = chosen(store), glow = [.45, .75, 1];
+// the combo: good things done one after another multiply every star that follows
+const M = { p: 0, t: 0, k: 1 }, NEED = [0, 10, 24, 44];
+function link(n) { if (G.mode !== 'play') return; M.p += n; M.t = 4; const k = NEED.filter(v => M.p >= v).length; if (k > M.k) { M.k = k; snd.combo(k); const e = $('p-combo'); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); } }
+const pay = n => { n *= M.k; earn(n); return n; }, comboOff = () => Object.assign(M, { p: 0, t: 0, k: 1 });
+const RUN = () => ({ stars: 0, caps: 0, close: 0, dodge: 0, pins: 0, land: 0, loops: 0, smash: 0, pass: 0, dist: 0, clean: 0, from: 0 }); let run = RUN(), aim = goal(store.get('goal')), near = 0;
 const buzz = p => { if (fxOn.buzz && isTouch && G.mode !== 'title') try { navigator.vibrate?.(p); } catch { } };
 // to: where across the road the finger wants the car, or null when no finger steers
 const inp = { dx: 0, key: 0, touch: null, gain: 1.35, to: null, left: 0, moved: 0 };
@@ -38,7 +48,7 @@ const coat = { k: 0, col: [0, 0, 0], kind: 1, far: 40 };
 const dip = (k, col, kind, far) => { if (k >= coat.k * .8 || kind === 1 && coat.kind === 2) Object.assign(coat, { k: Math.max(k, coat.kind === kind ? coat.k : 0), col, kind, far }); };
 
 // ------------------------------------------------------------ simulation (fixed step)
-function place(p) { inp.to = null; P.turbo = 0; Object.assign(C, { boost: 0, x: p.x, d: p.d + 1.5, y: p.y, vy: 0, h: 0, vx: 0, v: speedAt(p.d, G.round) * .72, air: false, airT: 0, pitch: 0, roll: 0, steer: 0, slip: 0, wetT: 0, combo: 0, carry: 0, pool: null, cp: p }); coat.k = 0; C.y = track.hit(C.x, C.d)?.y ?? p.y; C.g0 = C.y; trail.reset(); chaseOff(); driver.reset(); }
+function place(p) { inp.to = null; P.turbo = 0; Object.assign(C, { boost: 0, loop: null, x: p.x, d: p.d + 1.5, y: p.y, vy: 0, h: 0, vx: 0, v: speedAt(p.d, G.round) * .72, air: false, airT: 0, pitch: 0, roll: 0, steer: 0, slip: 0, wetT: 0, combo: 0, carry: 0, pool: null, cp: p }); coat.k = 0; C.y = track.hit(C.x, C.d)?.y ?? p.y; C.g0 = C.y; trail.reset(); chaseOff(); driver.reset(); rivals?.back(C); }
 export function bot() { // follows the course's racing line; used for the title screen and for testing
   const look = 4.2 + C.v * .12; let tx = track.lineAt(C.d + look); const z = track.chase;
   if (z && CH.on && CH.lock) tx = CH.lx + (CH.lx > z.x ? -2.3 : 2.3); return clamp((Math.atan2(tx - C.x, look) * 1.9), -1, 1);
@@ -65,7 +75,9 @@ function step(dt, steer, to = null) {
   let want = 0, grip = 0; if (to !== null) { // the finger says where to be: go there quickly and stop there
     grip = C.air ? 2.6 : lerp(24, 14, C.slip) * (1 + (turn - 1) * .6); const M = Math.min(9.5, C.v * .6); want = clamp((to - C.x) * grip / 3.2, -M, M); steer = clamp(want / (C.v * .5), -1, 1);
   } C.steer = damp(C.steer, steer, 13 * turn, dt);
-  C.carry = Math.max(0, C.carry - 1.3 * dt); let target = Math.max(speedAt(C.d, G.round) * (['soil', 'leaf', 'mud'].includes(C.kind) ? .9 : 1), C.carry); if (turbo) target = Math.max(target, Math.min(target * 1.4, 26)); C.boost = damp(C.boost, turbo ? 1 : 0, turbo ? 7 : 3, dt); C.v = damp(C.v, target, C.v < target ? turbo ? 3.2 : 1.1 : C.boost > .05 && !calm ? 1.3 : 2.4, dt);
+  C.carry = Math.max(0, C.carry - 1.3 * dt); let target = Math.max(speedAt(C.d, G.round) * (['soil', 'leaf', 'mud'].includes(C.kind) ? .9 : 1), C.carry); if (turbo) target = Math.max(target, Math.min(target * 1.4, 26)); if (rivals?.draft && !turbo) target = Math.max(target, Math.min(target * 1.15, 25)); C.boost = damp(C.boost, turbo ? 1 : 0, turbo ? 7 : 3, dt);
+  C.big = damp(C.big, P.giant > 0 ? track.zones.some(z => C.d > z.d0 - 5 && C.d < z.d1 + 1) || track.gates.some(g => C.d > g.d0 - 8 && C.d < g.d1) ? .12 : 1 : 0, 6, dt); const mag = perk('magnet') || 1;
+  if (C.loop) { if (loopRide(dt, C)) { if (inp.to !== null) inp.to = C.x; ev.push('loop'); } grab(ev, mag, dt); track.extend(C.d); return ev; } C.v = damp(C.v, target, C.v < target ? turbo ? 3.2 : 1.1 : C.boost > .05 && !calm ? 1.3 : 2.4, dt);
   C.slip = damp(C.slip, C.wetT > 0 ? 1 : 0, 5, dt); C.wetT -= dt;
   C.h = damp(C.h, to !== null ? Math.asin(clamp(want / C.v, -.6, .6)) : C.steer * .62 * (1 + (turn - 1) * .5), C.air ? 2.5 : to !== null ? 16 : 11 * turn, dt);
   C.vx = to !== null ? damp(C.vx, want, grip, dt) : damp(C.vx, Math.sin(C.h) * C.v, C.air ? .8 : lerp(15, 3.2, C.slip), dt);
@@ -78,7 +90,7 @@ function step(dt, steer, to = null) {
   }
   if (C.air) { C.airT += dt; C.vy -= GRAV * dt; C.y += C.vy * dt; if (gy > -90 && C.y <= gy && C.vy <= 1) { const im = clamp(-C.vy / 9, 0, 1); C.y = gy; C.air = false; C.kind = g.s.kind; C.sqv -= im * 5; if (C.airT > .12) ev.push(['land', im, C.airT]); C.vy = 0; } }
   C.g0 = gy;
-  if (gateHold(track, C)) ev.push('rail');
+  if (gateHold(track, C) || loopGate(track, C)) ev.push('rail');
   if (track.wall(C.x, C.d + .6, C.y)) ev.push(['crash', 'front']);
   if (C.y < (wet() ? -1.25 : -3.4)) ev.push(['crash', wet() ? 'splash' : 'fall']);
   for (const o of track.O) {
@@ -86,15 +98,26 @@ function step(dt, steer, to = null) {
     if (dd < 0 && !o.past) { o.past = 1; const gap = Math.abs(o.x - C.x) - o.r - .4; if (!o.wet && !o.soft && !o.hit && gap > 0 && gap < .5 && C.y < o.y1 && C.y + .75 > o.y0) ev.push('close'); }
     if (o.wet) { if (!C.air && Math.hypot(o.x - C.x, dd) < o.r) { if (C.wetT < .2) ev.push('splash'); C.wetT = .55; C.pool = o; } continue; }
     if (C.y > o.y1 || C.y + .75 < o.y0) continue;
+    if (P.giant > 0 && C.big > .3 && !o.hard && dd < o.r + 1.15 && dd > -1 && Math.abs(o.x - C.x) < o.r + .72) { if (shatter(o)) { ev.push(['smash', o]); continue; } o.hard = 1; }
     for (const f of [.42, -.42]) { const px = C.x + Math.sin(C.h) * f, pd = C.d + f, dx = o.x - px, dz = o.d - pd, dist = Math.hypot(dx, dz), R = o.r + .4; if (dist > R) continue;
       if (o.soft) { if (!o.hit) { o.hit = 1; ev.push('leaf'); C.v *= .82; } C.vx -= Math.sign(dx || 1) * 9 * dt; break; }
-      if (Math.abs(dx) > R * .74 || f < 0) { C.x -= Math.sign(dx) * (R - dist + .02); C.vx = -Math.sign(dx) * 2.2; if (!o.hit) { o.hit = 1; ev.push('bump'); } } else ev.push(['crash', 'front', o]); break; }
+      if (Math.abs(dx) > R * .74 || f < 0 || o.post) { C.x -= Math.sign(dx) * (R - dist + .02); C.vx = -Math.sign(dx) * 2.2; if (!o.hit) { o.hit = 1; ev.push('bump'); } } else ev.push(['crash', 'front', o]); break; }
   }
-  chaseStep(dt, ev); const mag = perk('magnet') || 1;
-  for (const c of track.coins) if (!c.got && Math.abs(c.d - C.d) < .9 && Math.abs(c.x - C.x) < .95 * mag && Math.abs(c.y - C.y - .5) < 1.1) { c.got = 1; ev.push(['coin', c]); }
+  chaseStep(dt, ev); grab(ev, mag, dt);
+  for (const r of track.racks) r.step(dt, C, ev, turbo); track.extend(C.d); return ev;
+}
+/** Big wheels: takes whatever stands at an obstacle's place out of the picture. False when it is part of something larger. */
+function shatter(o) {
+  let n = 0; const no = [MAT.screw, MAT.dark, MAT.sepal, MAT.clod, MAT.drops, MAT.gold], R = Math.max(.35, o.r * .8), M4 = new THREE.Matrix4(), caps = track.caps.map(c => c.m), zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (const m of track.mods) { if (m.d0 > o.d + 1 || m.d1 < o.d - 1) continue; for (const q of m.g.children.flatMap(w => w.isGroup && !w.position.z ? w.children : [w])) { if (no.includes(q.material) || caps.includes(q) || q.renderOrder || q.scale.x < .001) continue;
+    if (q.isInstancedMesh) { for (let i = 0; i < q.count; i++) { q.getMatrixAt(i, M4); const e = M4.elements; if (e[0] || e[2]) if (Math.hypot(e[12] - o.x, -e[14] - o.d) < R) { q.setMatrixAt(i, zero.clone().setPosition(e[12], -50, e[14])); q.instanceMatrix.needsUpdate = true; n++; } } }
+    else if (q.position.z && Math.hypot(q.position.x - o.x, -q.position.z - o.d) < R) { q.visible = false; q.scale.setScalar(1e-4); o.look ??= q.material ?? q.children[0]?.material; n++; } } }
+  if (n) o.ghost = 1; return n > 0;
+}
+function grab(ev, mag, dt) {
+  for (const c of track.coins) if (!c.got && Math.abs(c.d - C.d) < .9 && Math.abs(c.x - C.x) < .95 * mag && (C.loop ? c.ring : Math.abs(c.y - C.y - .5) < 1.1)) { c.got = 1; ev.push(['coin', c]); }
   if (P.magnet > 0) for (const c of track.coins) { const q = c.d - C.d, w = c.x - C.x; if (c.got || q > 8 || q < -1 || Math.abs(w) > 4.5) continue; const k = Math.min(1, dt * 9 * (1 - q / 9)); c.x -= w * k; c.d -= q * k * .5; c.y += (C.y + .5 - c.y) * k; c.pull = 1; }
   for (const c of track.caps) if (!c.got && Math.abs(c.d - C.d) < 1 && Math.abs(c.x - C.x) < 1.05 && Math.abs(c.y - C.y - .5) < 1.2) { c.got = 1; ev.push(['prize', c]); }
-  for (const r of track.racks) r.step(dt, C, ev, turbo); track.extend(C.d); return ev;
 }
 
 // ------------------------------------------------------------ worlds and flow
@@ -104,10 +127,10 @@ const makeWorld = w => worlds[w] ??= w === 2 ? new Playroom(stage, playEnv()) : 
 const playEnv = () => envFrom(stage.r, [[.42, .28, .18], [.6, .52, .42], [1.0, .98, .95], [1.3, 1.3, 1.3]], [[9, 7, -3, 7, 8, 5], [9, 7, 6, 7, 8, 5], [-6, 10, 2, 3, 3, 3]]);
 // the even light inside a tunnel, the same in every world
 const MID = { sun: new THREE.Color(0xffffff), hemi: [new THREE.Color(0xffffff), new THREE.Color(0xd8d0ff)], hemiI: 2.1, envI: .16, expo: 1, sat: 1.04, tint: [1, 1, 1] }, NOW = { sun: new THREE.Color(), a: new THREE.Color(), b: new THREE.Color() };
-function setWorld(w, look = 0) {
+function setWorld(w, look = 0, quiet) {
   G.world = w; if (W) stage.scene.remove(W.root); W = makeWorld(w); stage.scene.add(W.root); const K = W.now = W.looks[look], L = W.light = K.light, s = stage;
   W.fog.color.set(K.fog[0]); W.fog.near = K.fog[1]; W.fog.far = K.fog[2]; W.look(K); s.scene.fog = W.fog; W.shots ??= []; s.scene.environment = W.shots[look] ?? W.env; NOW.sun.set(L.sun); NOW.a.set(L.hemi[0]); NOW.b.set(L.hemi[1]);
-  U.uGoboK.value = L.gobo; U.uSun.value.set(...L.dir).normalize(); U.uTrans.value = L.trans ?? 1; U.uHead.value.w = 0; trail.m.uniforms.lum.value = K.head ? .3 : 1; s.plane = wet() ? W.waterY + .22 : null; snd.world(K.rain ? 1 : 0); light(0, 0);
+  U.uGoboK.value = L.gobo; U.uSun.value.set(...L.dir).normalize(); U.uTrans.value = L.trans ?? 1; U.uHead.value.w = 0; trail.m.uniforms.lum.value = K.head ? .3 : 1; s.plane = wet() ? W.waterY + .22 : null; if (!quiet) snd.world(K.rain ? 1 : 0); light(0, 0);
 }
 /** Blends the light of this world into that of the tunnel (g: how far inside, low: how much is overhead). */
 function light(g, low) {
@@ -119,12 +142,30 @@ function load(world, visit = 0, look = visit % LOOKS) { G.stage = visit * 3 + wo
 function reflect(look) { // capture this world's own light once and use it for reflections and fill light
   const s = stage; if (!W.shots[look]) { W.update(0); const v = car.root.visible; car.root.visible = false; s.scene.environment = W.env; light(0, 0); W.shots[look] = s.capture(new V3(0, W.light.eye ?? 2, -10)); car.root.visible = v; } s.scene.environment = W.shots[look];
 }
-/** Draws every kind of road piece of a world once, on the loading screen. */
-async function rehearse(q, done) {
-  const t = new Track(stage.scene), N = WORLDS[q.world].names; t.begin(q.world, 0, [...new Set(Object.values(N))], true); while (t.k < t.list.length) { const m = t.piece(); while (m.work(false)); if (t.k % 4 === 0) await new Promise(r => setTimeout(r, 0)); }
-  const r = stage.r, was = r.getRenderTarget(); r.setRenderTarget(stage.rt); const all = Promise.all(t.mods.map(m => r.compileAsync(m.g, stage.cam, stage.scene))); r.setRenderTarget(was); await Promise.race([all, new Promise(r => setTimeout(r, 6000))]).catch(() => { });
-  for (const [i, m] of t.mods.entries()) { stage.touch(m.g); done(.4 + .6 * (i + 1) / t.mods.length); await new Promise(r => setTimeout(r, 0)); } t.clear();
+// ---- what the loading picture no longer waits for
+const later = new Later(), REST = -4000;
+/** Puts another world in the scene for the length of one call. */
+function inside(w, look, fn) {
+  const was = [G.world, W.looks.indexOf(W.now)], off = stage.scene.children.filter(o => o.visible && o !== W.root && !o.isLight && o !== stage.sun.target); off.forEach(o => o.visible = false); setWorld(w, look, true); W.update(0); stage.scene.environment = W.env;
+  try { return fn(); } finally { setWorld(...was, true); W.update(C.d); off.forEach(o => o.visible = true); }
 }
+const compile = o => { const r = stage.r, was = r.getRenderTarget(); r.setRenderTarget(stage.rt); const p = r.compileAsync(o, stage.cam, stage.scene); r.setRenderTarget(was); return p; };
+const known = new Set();
+/** Draws a thing once, unseen: every material that is new gets a step of its own. */
+function* dab(o, go = f => f()) { const L = []; o.traverse(q => { if (q.isMesh && !known.has(q.material)) { known.add(q.material); L.push(q); } }); for (const q of L) { go(() => stage.touch(q)); yield; } go(() => stage.touch(o)); yield; }
+/** Draws every kind of road piece of a world once, unseen. */
+function* rehearse(w) {
+  const t = new Track(stage.scene); t.begin(w, 0, [...new Set(Object.values(WORLDS[w].names))], true); t.cur.d = REST;
+  while (t.k < t.list.length) { const m = t.piece(); m.g.visible = false; yield; while (m.work(false)) yield; yield compile(m.g); yield* dab(m.g); t.drop(m); t.mods.length = 0; } t.clear();
+}
+function* prepare(n) {
+  const q = stageOf(n); if (!worlds[q.world]) { yield; makeWorld(q.world); yield; const g = worlds[q.world].root; yield inside(q.world, q.look, () => compile(g)); for (const o of [...g.children]) { if (o.isLight) continue; yield* dab(o, f => inside(q.world, q.look, f)); } }
+  if (!worlds[q.world].shots?.[q.look]) yield* capture(stage, new V3(0, worlds[q.world].looks[q.look].light.eye ?? 2, -10), fn => inside(q.world, q.look, fn), t => { (worlds[q.world].shots ??= [])[q.look] ??= t; });
+}
+function* wake(i) { if (beasts[i]) return; const b = beast(i); yield compile(b.root); if (!CH.on) yield* dab(b.root); }
+const pictures = () => { const L = new Set(), see = m => { for (const v of Object.values(m)) if (v?.isTexture) L.add(v); }; Object.values(MAT).forEach(see); for (const w of worlds) w?.root.traverse(o => { if (o.material) [o.material].flat().forEach(see); }); stage.scene.traverse(o => { if (o.material) [o.material].flat().forEach(see); }); return L; };
+/** Everything there is to get ready, in the order it is likely to be needed. */
+function plan() { later.add(() => wake(0)); later.add(() => rehearse(0)); for (let n = 1; n < WORLDS.length * LOOKS; n++) { if (n < WORLDS.length) { later.add(() => wake(n)); } later.add(() => prepare(n)); if (n < WORLDS.length) later.add(() => rehearse(stageOf(n).world)); } later.add(() => sharpen(pictures)); }
 /** While the car drives, the next road is built bit by bit far behind it. */
 function ahead() {
   if (track.end > 1e8 || G.mode === 'crash') return; if (!next) { const q = stageOf(G.stage + 1); next = fresh(); next.stage = G.stage + 1; next.begin(q.world, q.round, course(q.world, q.visit), true); return; }
@@ -132,34 +173,37 @@ function ahead() {
 }
 /** Half way through the tunnel: the old world goes, the new one takes its place, and the car notices nothing. */
 function cross() {
+  replay.keep(track, where()); replay.s.length = 0; rivals.off();
   while (!next || !next.ready) { ahead(); if (!next) break; } const n = next, q = stageOf(n.stage), dd = track.end, dx = -track.endAt.x, dy = -track.endAt.y; next = null; track.clear(); track = n; G.base += dd; G.stage = n.stage; G.round = q.round; G.visit = q.visit; C.carry = C.v;
   C.d -= dd; C.x += dx; C.y += dy; C.g0 += dy; if (inp.to !== null) inp.to += dx; cam.x += dx; cam.y += dy; cam.d -= dd; trail.shift(dx, dy, dd); fx.shift(dx, dy, dd); chaseOff(); CH.x = C.x; C.cp0 = C.cp = { x: 0, d: 0, y: 0 }; setWorld(q.world, q.look); W.reset(); W.update(C.d); reflect(q.look);
   if (G.mode === 'play') { snd.win(); banner(W.now.name); earn(5); }
 }
-function newGame() { snd.init(); G.max = 3 + (perk('lives') || 0); G.lives = G.max; G.stars = 0; G.base = 0; run = RUN(); G.aided = false; Object.assign(P, { shield: 0, magnet: 0, double: 0, turbo: 0 }); U.uMud.value = 0; load(0, 0); go('play'); banner('The greenhouse'); hud(); }
+function newGame() { snd.init(); makeWorld(stageOf(1).world); G.max = 3 + (perk('lives') || 0); G.lives = G.max; G.stars = 0; G.base = 0; run = RUN(); G.aided = false; Object.assign(P, { shield: 0, magnet: 0, double: 0, turbo: 0, giant: 0 }); comboOff(); C.big = 0; replay.clear(); daily.begin(); rivals.off(); G.raced = -1; U.uMud.value = 0; load(0, 0); go('play'); banner('The greenhouse'); hud(); }
 
 // every third piece of road carries a prize capsule
 let turnP = 0;
 const CALM = [WORLDS[1].names.mud, WORLDS[1].names.bridge]; // too tight for turbo: it fades out before them
-function prize(m, k, track) { if (CALM.includes(track.list[k - 1])) m.calm = true; if (k % 3 === 2) { if (![track.list[k - 1], track.list[k]].some(f => CALM.includes(f))) lightning(m, track); return; } if (k < 3 || k % 3 || track.chase && m.d1 > track.chase.d0 || m.d1 > track.end) return; const p = spot(track, m); if (!p) return; const kind = ['shield', 'magnet', 'double'][turnP++ % 3], c = capsule(kind); c.position.set(p.x, p.y, -p.d); m.g.add(c); track.caps.push({ ...p, kind, m: c }); }
+function prize(m, k, track) { if (CALM.includes(track.list[k - 1])) m.calm = true; if (k % 3 === 2) { if (![track.list[k - 1], track.list[k]].some(f => CALM.includes(f))) lightning(m, track); return; } if (k < 3 || k % 3 || track.chase && m.d1 > track.chase.d0 || m.d1 > track.end) return; const p = spot(track, m); if (!p) return; const kind = ['shield', 'giant', 'magnet', 'double'][turnP++ % 4], c = capsule(kind); c.position.set(p.x, p.y, -p.d); m.g.add(c); track.caps.push({ ...p, kind, m: c }); }
 // and every third one, in between, a lightning bolt
 function lightning(m, track) { if (track.chase && m.d1 > track.chase.d0 - 40 || m.d1 > track.end) return; const p = spot(track, m); if (!p) return; const o = bolt(); p.y += .08; o.position.set(p.x, p.y, -p.d); m.g.add(o); track.caps.push({ ...p, kind: 'turbo', m: o }); }
 const show = (id, on) => $(id).classList.toggle('on', on);
-function go(m) { G.mode = m; G.mt = 0; for (const s of ['title', 'over', 'pause', 'garage']) show(s, m === s); show('hud', m === 'play' || m === 'crash' || m === 'finish'); if (m !== 'play') $('banner').classList.remove('go'); }
-function banner(t) { const b = $('banner'); b.textContent = t; b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); }
+function go(m) { G.mode = m; G.mt = 0; for (const s of ['title', 'over', 'pause', 'garage', 'replay']) show(s, m === s); show('hud', m === 'play' || m === 'crash' || m === 'finish'); if (m !== 'play') $('banner').classList.remove('go'); }
+// one short line under the progress bar, never over the road. A small message waits its turn by simply not being shown.
+let noteT = 0, noteBig = 0; function banner(t, big = 1) { if (fxOn.words === false && !/reward|computer|You drive|Tilt/i.test(t)) return; const now = performance.now(); if (now < noteT && noteBig > big) return; const s = big ? 1.4 : .9; noteT = now + s * 1000; noteBig = big; const b = $('banner'); b.style.setProperty('--ms', s + 's'); b.textContent = t; b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); }
 const score = () => Math.max(0, Math.floor(G.base + C.d));
 function hud() { $('stars').textContent = bn(G.stars); $('dist').textContent = bn(score()); $('lives').innerHTML = Array.from({ length: G.max || 3 }, (_, i) => `<i class="${i < G.lives ? '' : 'off'}"></i>`).join(''); }
-function gameOver() { const s = score(), rec = s > G.best && !G.aided; if (rec) { G.best = s; store.set('best', s); } $('oDist').textContent = bn(s); $('oStars').textContent = bn(G.stars); $('oBank').textContent = `${bn(G.bank)} stars saved`; $('oGoal').textContent = goalText(); $('oBest').textContent = G.aided ? 'Auto drove in this run, so it sets no record.' : rec ? 'New record!' : 'Best: ' + bn(G.best) + ' m'; go('over'); }
+function gameOver() { replay.keep(track, where()); $('oReplay').hidden = !replay.best; daily.save(); const s = score(), rec = s > G.best && !G.aided; if (rec) { G.best = s; store.set('best', s); } $('oDist').textContent = bn(s); $('oStars').textContent = bn(G.stars); $('oBank').textContent = `${bn(G.bank)} stars saved`; $('oGoal').textContent = goalText(); $('oBest').textContent = G.aided ? 'Auto drove in this run, so it sets no record.' : rec ? 'New record!' : 'Best: ' + bn(G.best) + ' m'; go('over'); }
 
 // ------------------------------------------------------------ crash tumble
 const wreck = { p: new V3(), v: new V3(), w: new V3(), q: new THREE.Quaternion() }, doll = { p: new V3(), v: new V3(), w: new V3(), q: new THREE.Quaternion() };
 function mountDriver() { car.tilt.add(car.driver); car.driver.position.set(...car.seat); car.driver.rotation.set(0, 0, 0); car.limbs.forEach((l, i) => l.rotation.set(i % 2 ? car.leg : car.arm, 0, i % 2 ? 0 : (i ? 1 : -1) * .22)); car.tilt.position.set(0, 0, 0); car.tilt.rotation.set(0, 0, 0); }
 function crash(why, o) {
+  if (G.mode === 'play' && P.giant > 0 && why === 'front') { if (o) o.ghost = 1; C.vy = 7; C.air = true; C.airT = 0; C.y += .06; snd.bump(); cam.shake = .2; return; } // big wheels climb over what they cannot break
   if (G.mode === 'play' && P.shield) { // the bubble bursts instead of the car
     P.shield = 0; snd.pop(); buzz(60); cam.shake = .22; say2('Shield saved you!'); for (let i = 0; i < 26; i++) { const a = rnd() * 6.3, b = rr(-1, 1); fx.emit(C.x + Math.cos(a) * .8, C.y + .4 + b * .6, -C.d + Math.sin(a), Math.cos(a) * 3, b * 3 + 1, -C.v * .6 + Math.sin(a) * 3, rr(.05, .12), rr(.3, .6), [.6, .82, 1], .9, 2, 3); }
     if (o || why === 'caught') { if (o) o.ghost = 1; CH.warn = 0; C.vy = 6.4; C.air = true; C.airT = 0; C.y += .06; C.v *= .7; } else { place(C.cp0); camSnap = true; stage.fade = .15; } return;
   }
-  run.clean = 0; run.from = score(); buzz([90, 40, 160]);
+  comboOff(); C.loop = null; run.clean = 0; run.from = score(); buzz([90, 40, 160]);
   if (G.mode !== 'play') { place(C.cp); return; }
   G.why = why; go('crash'); G.lives--; hud(); snd.crash(); if (why === 'splash') { snd.splash(); spray(60, [.8, .9, .95], .08, 5); }
   car.root.updateMatrixWorld(true); const s = why === 'front' ? 1 : why === 'caught' ? .8 : .35; const side = rnd() < .5 ? -1 : 1;
@@ -174,32 +218,40 @@ function tumble(o, r, dt, damp1) {
 }
 
 // ------------------------------------------------------------ visuals
-let camSnap = true; const cam = { x: 0, y: 0, roll: 0, shake: 0, dark: 0 };
+let camSnap = true; const cam = { x: 0, y: 0, roll: 0, shake: 0, dark: 0, up: 0, ring: null };
 function spray(n, col, size, up) { for (let i = 0; i < n; i++) fx.emit(C.x + rr(-.5, .5), C.y + .1, -C.d + rr(-.2, .6), rr(-2.4, 2.4), rr(.6, up), -C.v * .45 + rr(-1, 2), rr(size * .3, size), rr(.3, .7), col, .75, .5, 13); }
 let pinT = 0, pinB = 0;
 /** The pins have come to rest: count them. Turbo doubles the prize. */
 function bowled(r) {
-  if (G.mode !== 'play') return; const k = r.turbo ? 2 : 1, all = r.down === r.p.length, n = (all ? 8 : Math.floor(r.down / 3)) * k; if (n) earn(n);
+  if (G.mode !== 'play') return; const k = r.turbo ? 2 : 1, all = r.down === r.p.length, n0 = (all ? 8 : Math.floor(r.down / 3)) * k; if (n0) link(all ? 5 : 2); const n = n0 ? pay(n0) : 0; if (all) replay.mark(7 + k, r.turbo ? 'Turbo strike!' : 'Strike!', G.t - .7);
   if (!all) { say2(`${r.down} pin${r.down > 1 ? 's' : ''}!${n ? ' +' + n : ''}`); if (n) snd.coin(3); return; }
   banner(`${r.turbo ? 'Turbo strike' : 'Strike'}! +${n}`); snd.strikeAll(); buzz([40, 40, 40, 40, 90]); confetti(46);
 }
 /** Back on the ground after a jump. A ramp with a target pays more, most of all for a hit. */
 function landed(t) {
-  if (G.mode !== 'play' || t < .42) return; run.land++; const q = track.pads.find(q => !q.got && C.d > q.d0 && C.d < q.d1), k = C.boost > .5 ? 2 : 1; if (!q) { earn(1); say2('Safe landing! +1'); return; }
-  q.got = 1; const hit = Math.abs(C.x - q.x) < q.r && Math.abs(C.d - q.d) < q.l, n = (hit ? 6 : 3) * k; earn(n); if (hit) { banner(`Perfect landing! +${n}`); snd.strikeAll(); confetti(26); } else { say2(`${k > 1 ? 'Turbo jump' : 'Safe landing'}! +${n}`); snd.coin(4); }
+  if (G.mode !== 'play' || t < .42) return; run.land++; const q = track.pads.find(q => !q.got && C.d > q.d0 && C.d < q.d1), k = C.boost > .5 ? 2 : 1; link(2); if (!q) { say2(`Safe landing! +${pay(1)}`); return; }
+  q.got = 1; const hit = Math.abs(C.x - q.x) < q.r && Math.abs(C.d - q.d) < q.l, n = pay((hit ? 6 : 3) * k); if (hit || k > 1) replay.mark(hit ? 6 : 5, hit ? 'Perfect landing!' : 'Turbo jump!', G.t - .3); if (hit) { banner(`Perfect landing! +${n}`); snd.strikeAll(); confetti(26); } else { say2(`${k > 1 ? 'Turbo jump' : 'Safe landing'}! +${n}`); snd.coin(4); }
 }
 const PAPER = [[.9, .12, .12], [1, .72, .08], [.12, .45, .95], [.15, .7, .3], [.95, .95, .92], [.62, .25, .85]];
 function confetti(n) { for (let i = 0; i < n; i++) fx.emit(C.x + rr(-1.6, 1.6), C.y + rr(.4, 1.6), -C.d - rr(.5, 3.5), rr(-2.4, 2.4), rr(2.5, 6), -C.v * rr(.75, 1.05), rr(.05, .10), rr(.8, 1.5), PAPER[i % 6], 1, 0, 6); }
+/** Bits of whatever the big wheels have just run over. */
+function debris(o) { const m = o.look, c = m === MAT.tomato || m === MAT.tomatoS ? [[.8, .06, .02], [.95, .2, .05], [.95, .7, .3]] : m === MAT.terracotta ? [[.55, .24, .12], [.4, .16, .08], [.08, .05, .03]] : m === MAT.stone || m === MAT.toad ? [[.4, .42, .42], [.25, .27, .26], [.2, .3, .1]] : m === MAT.toy || m === MAT.abc ? PAPER : [[.5, .32, .16], [.3, .55, .12], [.7, .5, .3]]; const y = Math.max(C.y, o.y0 > -5 ? o.y0 : C.y); for (let i = 0; i < 34; i++) fx.emit(o.x + rr(-.6, .6), y + rr(.1, 1.2), -o.d + rr(-.5, .5), rr(-4.5, 4.5), rr(1.5, 6.5), -C.v * rr(.7, 1.25), rr(.06, .20), rr(.5, 1.1), c[i % c.length], 1, 0, 15); }
+const where = () => ({ world: G.world, look: W.looks.indexOf(W.now) });
 function handle(ev) {
   for (const e of ev) { const [k, a] = Array.isArray(e) ? e : [e];
-    if (k === 'coin') { a.m.visible = false; if (G.mode === 'play') { const n = P.double > 0 ? 2 : 1; run.stars += n; earn(n); snd.coin(C.combo++); } for (let i = 0; i < 7; i++) fx.emit(a.x, a.y, -a.d, rr(-2, 2), rr(0, 3), -C.v * .7 + rr(-2, 2), rr(.05, .12), .45, [1, .8, .25], 1, 2, 3); }
-    else if (k === 'prize') { a.m.visible = false; const p = PRIZES[a.kind]; for (let i = 0; i < 18; i++) fx.emit(a.x, a.y, -a.d, rr(-2.6, 2.6), rr(.5, 4), -C.v * .7 + rr(-2, 2), rr(.06, .14), rr(.35, .7), [1, .93, .7], 1, 2, 4); if (G.mode === 'play' && a.kind === 'turbo') { say2(P.turbo > 0 ? 'Turbo again!' : 'Turbo!'); P.turbo = Math.min(8, P.turbo + p.time); snd.turbo(); buzz([20, 30, 50]); } else if (G.mode === 'play') { run.caps++; if (p.time) P[a.kind] = p.time; else P.shield = 1; snd.prize(); buzz(25); banner(p.name + ': ' + p.note); } }
-    else if (k === 'close') { if (G.mode === 'play' && G.t > near) { near = G.t + .8; run.close++; earn(1); snd.close(); buzz(12); say2('Close! +1'); } }
+    if (k === 'coin') { a.m.visible = false; if (G.mode === 'play') { const n = P.double > 0 ? 2 : 1; run.stars += n; link(1); pay(n); snd.coin(C.combo++); } for (let i = 0; i < 7; i++) fx.emit(a.x, a.y, -a.d, rr(-2, 2), rr(0, 3), -C.v * .7 + rr(-2, 2), rr(.05, .12), .45, [1, .8, .25], 1, 2, 3); }
+    else if (k === 'prize') { a.m.visible = false; const p = PRIZES[a.kind]; for (let i = 0; i < 18; i++) fx.emit(a.x, a.y, -a.d, rr(-2.6, 2.6), rr(.5, 4), -C.v * .7 + rr(-2, 2), rr(.06, .14), rr(.35, .7), [1, .93, .7], 1, 2, 4); if (G.mode === 'play' && a.kind === 'turbo') { P.turbo = Math.min(8, P.turbo + p.time); snd.turbo(); buzz([20, 30, 50]); } else if (G.mode === 'play') { run.caps++; if (p.time) P[a.kind] = p.time; else P.shield = 1; snd.prize(); buzz(25); banner(p.name + ': ' + p.note, 0); } }
+    else if (k === 'close') { if (G.mode === 'play' && G.t > near) { near = G.t + .8; run.close++; link(2); const n = pay(1); snd.close(); buzz(12); say2(`Close! +${n}`); } }
     else if (k === 'land') { snd.land(a); if (a > .45) buzz(18); cam.shake = Math.max(cam.shake, a * .16); dust(8); landed(e[2]); } else if (k === 'pin') { if (G.t - pinT > .028) { pinT = G.t; snd.pin(rr(.6, 1)); } run.pins++; if (G.t - pinB > .3) { pinB = G.t; buzz(35); } cam.shake = Math.max(cam.shake, .05); } else if (k === 'pins') bowled(a); else if (k === 'jump') snd.jump(); else if (k === 'leaf') { snd.leaf(); for (let i = 0; i < 9; i++) fx.emit(C.x + rr(-.5, .5), C.y + .4, -C.d - .4, rr(-2, 2), rr(1, 3.5), -C.v * .5, rr(.05, .13), .7, [.3, .62, .1], 1, 0, 7); }
-    else if (k === 'chase') { CH.wait = .7; snd.voice(CHASERS[CH.kind].id, 1); if (G.mode === 'play') banner(CHASERS[CH.kind].name + ' is coming! Dodge the red circle'); }
+    else if (k === 'loop') { snd.whoosh(); if (G.mode === 'play') { const t = C.boost > .5; run.loops++; link(4); const n = pay(t ? 10 : 4); banner(`${t ? 'Turbo loop' : 'Loop'}! +${n}`); snd.strikeAll(); buzz([30, 40, 30]); confetti(t ? 40 : 16); replay.mark(t ? 11 : 6.5, t ? 'Turbo loop!' : 'Loop!', G.t - .3); } }
+    else if (k === 'smash') { debris(a); snd.smash(); cam.shake = .16; buzz(45); if (G.mode === 'play') { run.smash++; link(2); say2(`Smash! +${pay(1)}`); replay.mark(4, 'Smash!', G.t); } }
+    else if (k === 'nudge') { snd.nudge(); buzz(15); }
+    else if (k === 'pass') { snd.pass(); if (G.mode === 'play') { run.pass++; link(3); say2(`Overtaken! +${pay(3)}`); } }
+    else if (k === 'race') { if (G.mode === 'play') { const n = [10, 5, 0][a - 1]; if (n) { link(4); const m = pay(n); banner(a === 1 ? `You won the race! +${m}` : `2nd place! +${m}`); if (a === 1) { snd.win(); confetti(46); } else snd.coin(4); } else banner('3rd place'); } }
+    else if (k === 'chase') { CH.wait = .7; snd.voice(CHASERS[CH.kind].id, 1); if (G.mode === 'play') banner(CHASERS[CH.kind].name + ': dodge the red circle!'); }
     else if (k === 'aim') snd.voice(CHASERS[CH.kind].id, 0);
-    else if (k === 'dodge') { snd.strike(CHASERS[CH.kind].id); snd.dodge(); cam.shake = .14; thump(); if (G.mode === 'play') { run.dodge++; earn(2); banner('Dodged! +2'); } }
-    else if (k === 'caught') { buzz(70); snd.strike(CHASERS[CH.kind].id); snd.bump(); cam.shake = .3; thump(); if (G.mode === 'play' && CH.warn > 5.9) banner('Careful! One more hit and you’re caught'); }
+    else if (k === 'dodge') { snd.strike(CHASERS[CH.kind].id); snd.dodge(); cam.shake = .14; thump(); if (G.mode === 'play') { run.dodge++; link(2); banner(`Dodged! +${pay(2)}`); } }
+    else if (k === 'caught') { buzz(70); snd.strike(CHASERS[CH.kind].id); snd.bump(); cam.shake = .3; thump(); if (G.mode === 'play' && CH.warn > 5.9) banner('One more hit and you’re caught!'); }
     else if (k === 'safe') { snd.win(); if (G.mode === 'play') { earn(5); banner('You got away! +5'); } }
     else if (k === 'rail') { snd.bump(); cam.shake = Math.max(cam.shake, .05); }
     else if (k === 'splash') { snd.splash(); burst(C.pool); } else if (k === 'bump') { buzz(30); snd.bump(); cam.shake = .12; } else if (k === 'crash') { crash(a, e[2]); return true; } }
@@ -221,20 +273,22 @@ let flow = 0; function spatter(dt) {
 const DUST = { wood: null, mat: null, mud: null, book: null, pencil: null, soil: [.2, .11, .06], leaf: [.26, .5, .1], stone: [.6, .68, .72], pipe: null, water: null, wet: null, metal: null };
 function dust(n) { const c = DUST[C.kind]; if (!c) { for (let i = 0; i < n; i++) fx.emit(C.x + rr(-.6, .6), C.y + .08, -C.d + .4, rr(-1, 1), rr(.2, .8), -2, .16, .5, [.72, .6, .46], .22, 1, 0, 1.2); return; } const w = ['water', 'wet', 'stone'].includes(C.kind); for (let i = 0; i < n; i++) { const s = i % 2 ? 1 : -1; fx.emit(C.x + s * .42 + rr(-.1, .1), C.y + .05, -C.d + .62, rr(-.8, .8) + s * .5, rr(.8, 3), -C.v * .55 + rr(0, 3), w ? rr(.012, .045) : rr(.03, .085), rr(.3, .6), c, w ? .5 : 1, w ? .7 : 0, 13); } }
 function earn(n, always) { G.stars += always ? 0 : n; if (!G.ai || always) { G.bank += n; store.set('bank', G.bank); } hud(); } // stars that Auto collects are not saved
-function say2(t) { const b = $('toast'); b.textContent = t; b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); }
+const say2 = t => banner(t, 0);
 const goalText = () => `Goal: ${aim.text}. Reward: ${aim.pay} stars`;
 function checkGoal() {
-  if (G.aided) return; run.dist = score(); run.clean = score() - run.from; if (run[aim.key] < aim.n) return;
-  const p = aim.pay; store.set('goal', store.get('goal') + 1); aim = goal(store.get('goal')); earn(p, true); snd.buy(); banner(`Goal done! +${p} stars`);
+  if (G.aided) return; run.dist = score(); for (const j of daily.count(run)) { earn(j.pay, true); snd.buy(); banner(`Daily job done! +${j.pay}`); } run.clean = score() - run.from; if (run[aim.key] < aim.n) return;
+  const p = aim.pay; store.set('goal', store.get('goal') + 1); aim = goal(store.get('goal')); earn(p, true); snd.buy(); banner(`Goal done! +${p}`);
 }
 function prizes(dt) { // timers and the chips under the star count
-  if (CH.on || C.calm) P.turbo = 0; for (const k of ['magnet', 'double', 'turbo']) P[k] = Math.max(0, P[k] - dt); for (const k in PRIZES) { const e = $('p-' + k), on = P[k] > 0; if (e.hidden === on) e.hidden = !on; if (on && PRIZES[k].time) e.lastElementChild.style.transform = `scaleX(${Math.min(1, P[k] / PRIZES[k].time).toFixed(2)})`; }
+  if (CH.on || C.calm) P.turbo = 0; if (CH.on) P.giant = 0; for (const k of ['magnet', 'double', 'turbo', 'giant']) P[k] = Math.max(0, P[k] - dt); for (const k in PRIZES) { const e = $('p-' + k), on = P[k] > 0; if (e.hidden === on) e.hidden = !on; if (on && PRIZES[k].time) e.lastElementChild.style.transform = `scaleX(${Math.min(1, P[k] / PRIZES[k].time).toFixed(2)})`; }
+  if ((M.t -= dt) <= 0) comboOff(); { const e = $('p-combo'), on = M.k > 1; if (e.hidden === on) e.hidden = !on; if (on) { const t = '×' + M.k; if (e.firstElementChild.textContent !== t) e.firstElementChild.textContent = t; e.lastElementChild.style.transform = `scaleX(${clamp(M.t / 4, 0, 1).toFixed(2)})`; } }
+  { const e = $('p-race'), on = rivals.on; if (e.hidden === on) e.hidden = !on; if (on) { const t = rivals.label(); if (e.firstElementChild.textContent !== t) e.firstElementChild.textContent = t; e.lastElementChild.style.transform = `scaleX(${clamp((C.d - rivals.d0) / rivals.len, 0, 1).toFixed(2)})`; } }
 }
 function thump() { for (let i = 0; i < 22; i++) { const a = rnd() * 6.3; fx.emit(CH.lx + Math.cos(a) * .5, C.y + .06, -C.d + Math.sin(a) * .5, Math.cos(a) * rr(1, 4), rr(.5, 2.6), -C.v * .8 + Math.sin(a) * rr(1, 4), rr(.05, .22), rr(.3, .7), wet() ? [.72, .8, .86] : [.72, .6, .46], .4, 1, 3, .8); } }
 // ------------------------------------------------------------ chaser on screen
-const beasts = []; let mark;
+const beasts = [], beast = i => { if (!beasts[i]) { beasts[i] = CHASERS[i].make(); stage.scene.add(beasts[i].root); beasts[i].root.visible = false; } return beasts[i]; }; let mark;
 function drawChase(dt) {
-  let b = beasts[CH.kind]; if (CH.on && !b) { b = beasts[CH.kind] = CHASERS[CH.kind].make(); stage.scene.add(b.root); }
+  const b = CH.on ? beast(CH.kind) : beasts[CH.kind];
   beasts.forEach((o, i) => o.root.visible = CH.on && i === CH.kind); $('danger').classList.toggle('on', CH.warn > 0 && G.mode === 'play'); mark.visible = CH.on && CH.mode === 'aim' && G.mode !== 'crash';
   if (!CH.on) return; if (G.mode === 'crash') { CH.hit = damp(CH.hit, 0, 3, dt); CH.aim = 0; CH.gap = damp(CH.gap, 4.6, 3, dt); }
   const gap = lerp(CH.gap, b.reach, CH.hit), d = C.d - gap; CH.y = damp(CH.y ?? C.y, track.hit(CH.x, d)?.y ?? C.y, 14, dt); b.root.position.set(CH.x, CH.y, -d); const dx = (CH.lock || CH.hit ? CH.lx : C.x) - CH.x; b.root.rotation.y = damp(b.root.rotation.y, clamp(-dx * .16, -.4, .4), 9, dt);
@@ -246,41 +300,44 @@ function drawChase(dt) {
 const looksOf = n => { const q = stageOf(n); return makeWorld(q.world).looks[q.look]; }; let blob;
 let dustT = 0; const tmp = new V3(), look = new V3();
 function visual(dt) {
-  const s = stage, playing = G.mode === 'play' || G.mode === 'title' || G.mode === 'finish'; U.uTime.value = G.t;
+  const s = stage, playing = G.mode === 'play' || G.mode === 'title' || G.mode === 'finish' || G.mode === 'replay'; U.uTime.value = G.t;
   if (playing) {
     const gr = (x, d) => track.hit(x, d, C.y + .3)?.y, F = gr(C.x, C.d + .5) ?? C.y, B = gr(C.x, C.d - .5) ?? C.y, L = gr(C.x - .4, C.d) ?? C.y - .1, R = gr(C.x + .4, C.d) ?? C.y - .1;
     C.pitch = damp(C.pitch, C.air ? clamp(C.vy * .045, -.32, .3) : clamp(Math.atan(F - B), -.4, .4), C.air ? 5 : 18, dt); C.roll = damp(C.roll, C.air ? C.roll * .9 : clamp(Math.atan((R - L) / .8), -.55, .55), 14, dt);
+    if (C.loop) { C.pitch = C.loop.a; C.roll = 0; }
     C.sqv += (-C.sq * 190 - C.sqv * 13) * dt; C.sq = clamp(C.sq + C.sqv * dt, -.09, .09);
     const rough = C.air ? 0 : { soil: .017, mud: .019, pencil: .012, leaf: .014, water: .014, stone: .009 }[C.kind] || .003; const j = Math.sin(C.d * 5.1) * rough + Math.sin(C.d * 8.3) * rough * .6;
     car.root.position.set(C.x, C.y + .005 + Math.abs(C.roll) * .12, -C.d); car.root.rotation.set(C.pitch, -(C.h + C.slip * (C.h - C.vx / C.v) * 1.4), C.roll); car.body.position.y = C.sq + j; car.driver.position.y = car.seat[1] + C.sq * 1.3 + j; const lean = (C.steer * .62 - C.h) * .5 + C.steer * .055; car.body.rotation.z = lean; car.driver.rotation.z = -C.steer * .16; car.body.rotation.x = C.sq * .5; car.driver.rotation.y = -C.steer * .3;
     for (const w of car.wheels) { w.spin.rotation.x -= C.v * dt / w.r; if (w.front) w.rotation.y = -C.steer * .5; w.position.y = w.by - (C.air ? .05 : 0) + (C.air ? 0 : j * .5); }
     car.anim?.(car, dt, C.v, C.steer);
     const axl = C.steer * 5 + rr(-1, 1) * .6, azl = C.sqv * 1.2 + rr(-1, 1); car.avx += (axl - car.ax * 90 - car.avx * 5) * dt; car.avz += (azl * 2 + 6 - car.az * 80 - car.avz * 5) * dt; car.ax += car.avx * dt; car.az += car.avz * dt; for (const a of car.aseg) a.rotation.set(car.az * .32, 0, car.ax * .45);
-    spatter(dt); const own = C.kind === 'soil' || C.kind === 'mud', inked = coat.k > .04 && C.kind !== 'water' && C.kind !== 'wet'; const S = C.kind === 'leaf' || C.kind === 'water' ? 0 : own ? 1 : inked ? coat.k : { wood: .30, stone: .25, mat: .12, wet: 0 }[C.kind] ?? .2; trail.update(C.x, C.d, C.h, (x, d) => { const h = track.hit(x, d, C.y + .3); return h && h.y > C.y - .3 ? h.y : null; }, !C.air, S, inked || own ? { col: coat.col, kind: coat.kind } : undefined);
+    spatter(dt); const own = C.kind === 'soil' || C.kind === 'mud', inked = coat.k > .04 && C.kind !== 'water' && C.kind !== 'wet'; const S = C.kind === 'leaf' || C.kind === 'water' ? 0 : own ? 1 : inked ? coat.k : { wood: .30, stone: .25, mat: .12, wet: 0 }[C.kind] ?? .2; trail.update(C.x, C.d, C.h, (x, d) => { const h = track.hit(x, d, C.y + .3); return h && h.y > C.y - .3 ? h.y : null; }, !C.air && !C.loop, S, inked || own ? { col: coat.col, kind: coat.kind } : undefined);
     dustT += dt * C.v; if (dustT > .55) { dustT = 0; if (!C.air && DUST[C.kind]) dust(C.kind === 'soil' ? 5 : C.kind === 'stone' ? 1 : 4); }
   } else if (G.mode === 'crash') {
     tumble(wreck, car.hc - .05, dt, .6); tumble(doll, .12, dt, .62); car.root.position.copy(wreck.p).sub(tmp.set(0, car.hc, 0).applyQuaternion(wreck.q)); car.root.quaternion.copy(wreck.q); car.driver.position.copy(doll.p).sub(tmp.set(0, .18, 0).applyQuaternion(doll.q)); car.driver.quaternion.copy(doll.q); const fl = Math.min(1, doll.w.length() / 5); car.limbs.forEach((l, i) => l.rotation.set(Math.sin(G.mt * 17 + i * 2) * 1.6 * fl + (i % 2 ? .5 : 2), 0, (i > 1 ? 1 : -1) * (.5 + Math.cos(G.mt * 13 + i) * .7 * fl))); for (const w of car.wheels) w.spin.rotation.x -= 14 * Math.exp(-G.mt * 1.2) * dt;
     if (G.why !== 'splash' && rnd() < dt * 9) fx.emit(wreck.p.x, wreck.p.y + .2, wreck.p.z + rr(-.3, .3), rr(-.2, .2), rr(.7, 1.2), 0, .22, 1.3, [.55, .55, .56], .3, 1, -.4, .7);
   }
+  { const k = 1 + .42 * C.big; if (car.root.scale.x !== k) car.root.scale.setScalar(k); } rivals.draw(dt); if (rivals.draft && rnd() < dt * 26) { const q = rnd() < .5 ? -1 : 1; fx.emit(C.x + q * rr(.5, .9), C.y + rr(.2, .9), -C.d - 1.5, 0, 0, C.v * .5, rr(.03, .06), .3, [1, 1, 1], .6, 1, 0); }
   for (const r of track.racks) r.draw();
   for (const c of track.caps) { const a = c.d - C.d; c.m.visible = !c.got && a > -1 && a < (QUALITY.tier ? 45 : 80); if (c.m.visible) { if (c.kind === 'turbo') c.m.children[0].rotation.y = Math.sin(G.t * 2.6 + c.d) * .75; else c.m.rotation.y = G.t * 1.8 + c.d; c.m.position.y = c.y + Math.sin(G.t * 2.4 + c.d) * .07; } }
   { const wet = { water: 1, wet: .6 }[C.kind] ?? 0, m = U.uMud, dirt = C.kind === 'soil' ? .16 : C.kind === 'mud' ? .30 : C.wetT > 0 && C.pool?.mud ? .8 : 0; if (playing && !C.air) m.value = clamp(m.value + dt * (dirt ? dirt : wet ? -wet * .5 : C.wetT > 0 ? -.6 : -.012), 0, 1); }
-  { const k = playing ? C.boost : 0; fire.burn(k, G.t); snd.boost = G.mode === 'play' ? k : 0; const f = (s.w < s.h ? 70 : 50) + 9 * smooth(k); if (Math.abs(s.cam.fov - f) > .02) { s.cam.fov = f; s.cam.updateProjectionMatrix(); } if (k > .3 && rnd() < dt * 34) { const q = rnd() < .5 ? -1 : 1; fx.emit(C.x + q * .15, C.y + .24, -C.d + 1.3, rr(-.7, .7), rr(0, 1.3), -C.v * .45, rr(.04, .09), rr(.15, .35), [.45, .75, 1], 1, 2, 3); } }
+  { const k = playing ? C.boost : 0; fire.burn(k, G.t); snd.boost = G.mode === 'play' ? k : 0; const f = (s.w < s.h ? 70 : 50) + 9 * smooth(k); if (Math.abs(s.cam.fov - f) > .02) { s.cam.fov = f; s.cam.updateProjectionMatrix(); } if (k > .3 && rnd() < dt * 34) { const q = rnd() < .5 ? -1 : 1; fx.emit(C.x + q * .15, C.y + .24, -C.d + 1.3, rr(-.7, .7), rr(0, 1.3), -C.v * .45, rr(.04, .09), rr(.15, .35), glow, 1, 2, 3); } }
   shell.visible = P.shield > 0 && G.mode === 'play'; if (shell.visible) { shell.position.set(C.x, C.y + .42, -C.d); shell.rotation.y = -C.h; shell.material.uniforms.t.value = G.t; shell.material.uniforms.k.value = 1; }
   for (const c of track.coins) if (!c.got) { if (c.pull) { c.m.position.x = c.x; c.m.position.z = -c.d; } const a = c.d - C.d; c.m.visible = a > -.7 && a < (QUALITY.tier ? 48 : 90); if (!c.m.visible) continue; c.m.rotation.y = G.t * 3 + c.d; c.m.position.y = c.y + Math.sin(G.t * 3 + c.d) * .05; }
   // camera: low chase view, like looking over a tabletop
   CH.spin = camSnap && !CH.on ? 0 : damp(CH.spin, CH.f, 5, dt); if (CH.spin < .002) CH.spin = 0; drawChase(dt);
   const port = s.w < s.h, D = port ? 5.9 : 5.7, H = port ? 2.25 : 2.05, cr = G.mode === 'crash'; const k = camSnap ? 1e3 : 1;
-  cam.x = damp(cam.x, C.x + C.vx * .05, 11 * k, dt); cam.y = damp(cam.y, C.air ? C.y * .55 + cam.y * .45 : C.y, (C.air ? 5 : 8) * k, dt); if (cr) cam.y = damp(cam.y, Math.max(C.y, wet() ? -.9 : -3), 3, dt); cam.shake = Math.max(0, cam.shake - dt * .5); cam.d = cr ? damp(cam.d, C.d - .4, 3, dt) : C.d; camSnap = false;
+  cam.x = damp(cam.x, C.x + C.vx * .05, 11 * k, dt); cam.y = damp(cam.y, C.loop ? C.loop.q.y + (C.y - C.loop.q.y) * .34 : C.air ? C.y * .55 + cam.y * .45 : C.y, (C.air ? 5 : 8) * k, dt); if (C.loop && !cr) { const f = clamp(C.loop.a / (2 * Math.PI), 0, 1); cam.ring = C.loop.q.d + 2 * Math.PI * C.loop.q.R * f * (1 - f) * (1 - 2 * f); } else cam.ring = null; cam.up = damp(cam.up, C.loop ? 1 : 0, C.loop ? 6 : 4, dt); if (cr) cam.y = damp(cam.y, Math.max(C.y, wet() ? -.9 : -3), 3, dt); cam.shake = Math.max(0, cam.shake - dt * .5); cam.d = cr ? damp(cam.d, C.d - .4, 3, dt) : cam.ring ?? C.d; camSnap = false;
   let z = 0; for (const q of track.zones) if (C.d > q.d0 - 1 && C.d - 2 < q.d1) z = Math.max(z, (1 - q.k) * smooth((C.d + 1 - q.d0) / 4) * smooth((q.d1 - C.d + 2) / 4)); cam.dark = damp(cam.dark, z, 9, dt); const low = cam.dark > .01 ? cam.dark : 0;
-  const sh = fxOn.shake ? cam.shake : 0; s.cam.position.set(cam.x * 1 + rr(-1, 1) * sh, cam.y + H - low * .55 + rr(-1, 1) * sh, -(cam.d - D + low * .5)); look.set(cam.x + C.vx * .03, cam.y + .62 - low * .1 + (port ? -.32 : .1), -(cam.d + (port ? .0 : 1.5))); s.cam.up.set(fxOn.shake ? -C.h * .055 : 0, 1, 0); s.cam.lookAt(look);
+  const sh = fxOn.shake ? cam.shake : 0; s.cam.position.set(cam.x * 1 + rr(-1, 1) * sh, cam.y + H - low * .55 + C.big * .5 + rr(-1, 1) * sh, -(cam.d - D - cam.up * .8 - C.big * .7 + low * .5)); look.set(cam.x + C.vx * .03, cam.y + .62 + cam.up * 1.25 - low * .1 + (port ? -.32 : .1), -(cam.d + (port ? .0 : 1.5))); s.cam.up.set(fxOn.shake ? -C.h * .055 : 0, 1, 0); s.cam.lookAt(look);
   const fl = smooth(CH.spin); // during a chase the camera swings round in front of the car and looks back
   if (fl > 0) { const a = fl * Math.PI, R = lerp(D, port ? 6.5 : 6.2, fl) * (1 - .34 * Math.sin(a)), q = track.chase, X = lerp(cam.x, q ? lerp(q.x, cam.x, .72) : cam.x, fl); s.cam.position.set(X + Math.sin(a) * R + rr(-1, 1) * sh, cam.y + lerp(H, port ? 2.75 : 2.1, fl) + rr(-1, 1) * sh, -(cam.d - Math.cos(a) * R)); look.lerp(tmp.set(X, cam.y + (port ? 1.5 : 1.3), -(cam.d - 1.6)), fl); s.cam.up.set(0, 1, 0); s.cam.lookAt(look); }
   if (cr) s.cam.lookAt(look.lerp(tmp.copy(wreck.p).add(doll.p).multiplyScalar(.5), .35));
-  tmp.set(C.x, C.y + .35, -C.d).project(s.cam); s.focus.set(tmp.x * .5 + .5, tmp.y * .5 + .5); s.blur = damp(s.blur, playing && fxOn.blur ? clamp(C.v / 16 + C.boost * .35, 0, 1.25 + C.boost * .4) * (1 - .72 * smooth(CH.spin)) : 0, 6, dt);
+  if (G.mode === 'replay') replay.film(s.cam, C, track);
+  tmp.set(C.x, C.y + .35, -C.d).project(s.cam); s.focus.set(tmp.x * .5 + .5, tmp.y * .5 + .5); s.blur = damp(s.blur, playing && fxOn.blur && G.mode !== 'replay' ? clamp(C.v / 16 + C.boost * .35, 0, 1.25 + C.boost * .4) * (1 - .72 * smooth(CH.spin)) : 0, 6, dt);
   // sun follows the car, snapped to whole texels so shadows do not shimmer
   const S = U.uSun.value, st = 40 / s.sun.shadow.mapSize.x * 2, cx = Math.round(C.x / st) * st, cz = Math.round((-C.d - 7 + 13 * fl) / st) * st; s.sun.target.position.set(cx, 0, cz); s.sun.position.set(cx + S.x * 34, S.y * 34, cz + S.z * 34);
-  const K = W.now, gk = gateState(track, C.d, (track.gates.some(g => g.into && C.d > g.d0 - 60) ? looksOf(G.stage + 1) : K).glow); light(gk, low); blob.visible = gk > .02 && !cr && !C.air; if (blob.visible) { blob.position.set(C.x, C.y + .015, -C.d); blob.rotation.y = -C.h; blob.material.opacity = gk * .62; }
+  const K = W.now, gk = gateState(track, C.d, (track.gates.some(g => g.into && C.d > g.d0 - 60) ? looksOf(G.stage + 1) : K).glow); light(gk, low); blob.visible = gk > .02 && !cr && !C.air && !C.loop; if (blob.visible) { blob.position.set(C.x, C.y + .015, -C.d); blob.rotation.y = -C.h; blob.material.opacity = gk * .62; }
   { const h = U.uHead.value, on = (K.head || 0) * (1 - gk); h.set(C.x, C.y + .55, -C.d - .2, damp(h.w, cr ? 0 : on, 8, dt)); U.uHeadD.value.set(Math.sin(C.h), -.10, -Math.cos(C.h)).normalize(); }
   air.o.visible = !!(K.motes ?? W.motes) && gk < .5; air.wings.visible = air.leaves.visible = G.world !== 2 && !K.head; air.update(dt, G.t, s.cam, C, s.h * s.pr, low);
   W.update(C.d); rain.o.visible = !!K.rain && gk < .6; if (rain.o.visible) { rain.o.material.uniforms.t.value = G.t; rain.update(G.t, s.cam, low > .5 ? 0 : 1 - 2 * fl, .92 - .84 * fl); if (rnd() < dt * 40) { const x = C.x + rr(-4, 4), d = C.d + rr(-2, 14), h = track.hit(x, d); if (h && low < .3 && gk < .1 && h.s.kind !== 'mat') for (let i = 0; i < 3; i++) fx.emit(x, h.y + .02, -d, rr(-.6, .6), rr(.6, 1.5), rr(-.6, .6), .035, .25, [.85, .92, 1], .6, .5, 9); } if (rnd() < dt * .045 * (K.storm || 1)) { s.flash = calm ? 0 : .22; setTimeout(() => snd.thunder(), 450); } }
@@ -299,44 +356,74 @@ function slide(px) {
   inp.to = x; inp.left = .35;
 }
 const H = 1 / 120; let acc = 0, last = 0;
-function tick(dt) {
-  G.t += dt; G.mt += dt; stage.fade = damp(stage.fade, 1, 3.5, dt);
+let busyFrame = false; function tick(dt) {
+  busyFrame = later.step(G.mode === 'play' || G.mode === 'finish' || G.mode === 'crash' ? 2 : 1); G.t += dt; G.mt += dt; stage.fade = damp(stage.fade, 1, 3.5, dt);
   if (G.mode === 'play' || G.mode === 'title' || G.mode === 'finish') {
     tilt.update(dt); acc += dt; while (acc > H) { acc -= H; const me = inp.key, to = G.mode === 'play' && !G.auto && !me ? finger(H) : null, s = to !== null ? 0 : G.mode === 'play' && !G.auto ? (G.ai && !me ? driver.steer(H, C, track, CH) : (me || (G.ai ? 0 : tilt.v)) * (CH.spin > .5 ? -1 : 1)) : G.mode === 'title' ? driver.steer(H, C, track, CH) : bot(); if (handle(step(H, s, to))) break; }
-    if (G.mode === 'play') { if (G.ai) G.aided = true; prizes(dt); checkGoal(); $('dist').textContent = bn(score()); $('bar').style.transform = `scaleX(${clamp(C.d / total(), 0, 1)})`; }
+    if (G.mode === 'play') { if (G.ai) G.aided = true; prizes(dt); checkGoal(); replay.note(G.t, C, track, where()); race(dt); $('dist').textContent = bn(score()); $('bar').style.transform = `scaleX(${clamp(C.d / total(), 0, 1)})`; }
     if (G.mode !== 'finish') { ahead(); if (C.d > track.end) cross(); }
   }
   if (G.mode === 'garage') { garageView(dt); return; }
+  if (G.mode === 'replay') { replayStep(dt); return; }
   if (G.mode === 'crash') { for (const r of track.racks) r.step(dt, null); if (G.mt > 1.5) stage.fade = Math.max(0, 1 - (G.mt - 1.5) / .3); if (G.mt > 1.85) { if (G.lives > 0) { mountDriver(); place(C.cp0); camSnap = true; go('play'); } else { gameOver(); stage.fade = .9; } } }
   // the last piece of track reached becomes the checkpoint
   if (G.mode !== 'crash') { const m = track.mods.filter(m => m.start.d <= C.d - 1).pop(); if (m) C.cp0 = C.cp = m.start; else C.cp0 ??= { x: 0, d: 0, y: 0 }; if (C.cp0.d < 0) C.cp0 = C.cp = { x: 0, d: 0, y: 0 }; }
   if (G.mode !== 'over' && G.mode !== 'pause') visual(dt);
 }
-const total = () => track.end < 1e9 ? (G.len = track.end) : Math.max(C.d + 200, G.visit ? 580 : 990);
+/** One race in every course, on the stretch between the first pieces and the chase. */
+function race(dt) {
+  if (races && !rivals.live && G.raced !== G.stage && C.d > (G.visit ? 95 : 160) && C.d < 260 && !CH.on && !C.air && !C.loop && !track.racks.some(r => r.d > C.d - 5 && r.d < C.d + 30) && !track.loops.some(q => Math.abs(q.d - C.d) < 30)) { G.raced = G.stage; rivals.start(C); drafted = 0; banner('Race!'); snd.whoosh(); }
+  if (!rivals.live) return; const ev = []; rivals.step(dt, C, track, ev); if (rivals.draft && (drafted += dt) > .35 && drafted < 90) { drafted = 99; say2('Slipstream!'); } handle(ev);
+}
+let drafted = 0; const horn = () => { snd.init(); snd.horn(wear.horn); if (G.mode === 'play') rivals.honk(C); };
+// ------------------------------------------------------------ the best moment again, slowly
+function lay(b) { const was = seed(); track.clear(); track.world = b.world; track.round = b.round; for (const r of b.road) { track.cur = { ...r.cur }; track.list = [r.fn]; track.k = 0; seed(r.seed); track.piece(); } seed(was); track.list = []; track.k = 0; for (const m of track.mods) { m.work(true); m.shown = true; for (const n of m.nearby) n.w.visible = true; } }
+function watch() {
+  const b = replay.best; if (!b) return; next?.clear(); next = null; rivals.off(); Object.assign(P, { shield: 0, magnet: 0, double: 0, turbo: 0, giant: 0 }); chaseOff(); beasts.forEach(o => o.root.visible = false); mark.visible = false; CH.spin = 0; setWorld(b.world, b.look); W.reset(); lay(b); reflect(b.look); mountDriver(); trail.reset(); U.uMud.value = 0; $('rName').textContent = b.name; replay.start(); stage.fade = 0; go('replay');
+}
+function replayStep(dt) {
+  const q = dt * .42, r = replay.play(q, C); if (!r) { go('over'); return; } if (r === 2) { lay(replay.best); trail.reset(); stage.fade = 0; }
+  for (const o of track.O) { if (Math.abs(o.d - C.d) > 40) continue; o.upd?.(o, C, G.t); if (C.big > .5 && !o.ghost && !o.wet && !o.hard && Math.abs(o.d - C.d - .2) < o.r + .95 && Math.abs(o.x - C.x) < o.r + .72) { if (shatter(o)) { debris(o); snd.smash(); } else o.hard = 1; } }
+  const ev = []; for (const k of track.racks) k.step(q, C, ev, false); if (ev.some(e => e[0] === 'pin') && G.t - pinT > .05) { pinT = G.t; snd.pin(.7); } for (const c of track.coins) if (!c.got && c.d < C.d + .4 && Math.abs(c.x - C.x) < 1.2) { c.got = 1; c.m.visible = false; } visual(q);
+}
+const total = () => track.end < 1e9 ? (G.len = track.end) : Math.max(C.d + 200, G.visit ? 580 : 1050);
 let was = '';
 // Phones with fast screens are held near 60 frames a second: more only makes them hot, and hot phones slow down.
-function frame(now) { requestAnimationFrame(frame); if (window.__manual) return; const raw = now - last; if (isTouch && raw < 9.5) return; last = now; const dt = clamp(raw / 1000, .001, .05); if (document.hidden) return; tick(dt); stage.render(); if (G.mode === 'play' && was === 'play') stage.adapt(raw); was = G.mode; }
+function frame(now) { requestAnimationFrame(frame); if (window.__manual) return; const raw = now - last; if (isTouch && raw < 9.5) return; last = now; const dt = clamp(raw / 1000, .001, .05); if (document.hidden) return; tick(dt); stage.render(); if (G.mode === 'play' && was === 'play' && !busyFrame) stage.adapt(raw); was = G.mode; }
 
 // ------------------------------------------------------------ garage
 const cars = []; let fire, turnT = 0, turnV = 0;
 function useCar(i) { if (car) { mountDriver(); stage.scene.remove(car.root); } car = cars[i] ??= buildCar(CARS[i].id); if (QUALITY.slim) car.root.traverse(o => { if (o.isMesh && o.castShadow) { o.geometry.computeBoundingSphere(); o.castShadow = o.geometry.boundingSphere.radius > .11; } }); // tiny parts need no shadow of their own
-  stage.scene.add(car.root); car.root.visible = true; mountDriver(); fire?.fit(car); }
-function garage() { snd.init(); stage.fade = 0; load(0, 0); place({ x: 0, d: 6, y: 0 }); beasts.forEach(b => b.root.visible = false); mark.visible = false; G.pick = G.car; turnT = .55; turnV = 0; CH.spin = 0; go('garage'); garageCard(); }
+  stage.scene.add(car.root); car.root.visible = true; mountDriver(); fire?.fit(car); if (fire) glow = dress(car, fire, wear); }
+function garage() { snd.init(); stage.fade = 0; load(0, 0); place({ x: 0, d: 6, y: 0 }); beasts.forEach(b => b.root.visible = false); mark.visible = false; G.pick = G.car; turnT = .55; turnV = 0; CH.spin = 0; styling(false); go('garage'); garageCard(); }
 function garageCard() {
   const c = CARS[G.pick], own = G.own >> G.pick & 1, b = $('gGo'), need = c.price - G.bank; useCar(G.pick); $('gName').textContent = c.name; $('gText').textContent = c.text; $('gBank').textContent = bn(G.bank);
   b.textContent = own ? 'Drive this one' : need > 0 ? `${bn(need)} more stars needed` : `Buy for ${bn(c.price)} stars`; b.disabled = !own && need > 0; $('gDots').innerHTML = CARS.map((_, i) => `<i class="${i === G.pick ? 'on' : ''}"></i>`).join('');
 }
+// the paint shop: every choice can be tried on the car before it is bought
+let tab = null, trying = 0;
+function styling(on) { tab = on ? 'paint' : null; $('gs').hidden = !on; $('gc').hidden = on; wear = chosen(store); if (car && fire) glow = dress(car, fire, wear); if (on) shop('paint'); }
+function shop(k, i = wear[k]) {
+  if (tab !== k) { wear = chosen(store); i = wear[k]; } tab = k; trying = i; wear = { ...chosen(store), [k]: i }; glow = dress(car, fire, wear); const items = STYLE[k][1], it = items[i], has = owns(store, k, i), need = it[1] - G.bank, b = $('gsGo'), on = chosen(store)[k] === i;
+  $('gsTabs').innerHTML = Object.keys(STYLE).map(q => `<button data-t="${q}" aria-pressed="${q === k}">${STYLE[q][0]}</button>`).join(''); $('gsRow').innerHTML = items.map((q, n) => `<button data-i="${n}" aria-pressed="${n === i}" aria-label="${q[0]}" class="${owns(store, k, n) ? '' : 'lock'}">${k === 'horn' ? q[0] : `<i style="background:${q[2] === null ? 'conic-gradient(#1546d8,#fff,#f2b400,#0a7a3c,#1546d8)' : '#' + q[2].toString(16).padStart(6, '0')}"></i>`}</button>`).join('');
+  $('gsName').textContent = it[0]; b.textContent = on ? 'In use' : has ? 'Use this' : need > 0 ? `${need} more stars needed` : `Buy for ${it[1]} stars`; b.disabled = on || !has && need > 0; $('gBank').textContent = bn(G.bank);
+}
+function shopGo() { const it = STYLE[tab][1][trying]; if (!owns(store, tab, trying)) { if (G.bank < it[1]) return; G.bank -= it[1]; store.set('bank', G.bank); own(store, tab, trying); snd.buy(); turnV = 8; } else snd.coin(2); store.set('s_' + tab, trying); shop(tab, trying); }
 function garageMove(k) { G.pick = (G.pick + k + CARS.length) % CARS.length; if (CARS[G.pick].snd.bell) snd.bell(); else snd.jump(); turnV = k * 5; garageCard(); }
 function garageGo() {
   if (!(G.own >> G.pick & 1)) { const c = CARS[G.pick]; if (G.bank < c.price) return; G.bank -= c.price; G.own |= 1 << G.pick; store.set('bank', G.bank); store.set('own', G.own); G.car = G.pick; store.set('car', G.car); snd.buy(); turnV = 9; garageCard(); return; }
   G.car = G.pick; store.set('car', G.car); newGame();
 }
 function garageBack() { useCar(G.car); load(0, 0); go('title'); titleText(); }
-function titleText() { $('best').textContent = G.best ? 'Best: ' + bn(G.best) + ' m' : ''; $('tBank').textContent = bn(G.bank); $('tGoal').textContent = goalText(); }
-function garageView(dt) {
+function dailyCard() {
+  daily.roll(); $('dGifts').innerHTML = GIFTS.map((n, i) => `<span class="${i < daily.at || i === daily.at && !daily.open ? 'got' : i === daily.at ? 'now' : ''}"><small>Day ${i + 1}</small><b>${n}</b></span>`).join(''); const b = $('dGo'); b.disabled = !daily.open; b.textContent = daily.open ? `Take ${GIFTS[daily.at]} stars` : 'Come back tomorrow';
+  $('dJobs').innerHTML = daily.jobs.map(j => `<div class="${j.done ? 'done' : ''}"><p>${j.text}<b>${j.done ? 'Done' : '+' + j.pay}</b></p><i><u style="transform:scaleX(${Math.min(1, j.have / j.n).toFixed(3)})"></u></i><small>${Math.min(j.n, Math.floor(j.have))} of ${j.n}</small></div>`).join('');
+}
+function titleText() { $('dDot').hidden = !daily.open; $('best').textContent = G.best ? 'Best: ' + bn(G.best) + ' m' : ''; $('tBank').textContent = bn(G.bank); $('tGoal').textContent = goalText(); }
+let gMid = .4; function garageView(dt) {
   U.uMud.value = 0; shell.visible = air.o.visible = false; for (const c of track.caps) c.m.visible = false;
-  const s = stage, port = s.w < s.h; U.uTime.value = G.t; turnV = damp(turnV, inp.touch ? 0 : .45, 3, dt); turnT += turnV * dt - inp.dx * .012; inp.dx = 0; car.root.position.set(C.x, C.y + .005, -C.d); car.root.rotation.set(0, turnT, 0); car.body.position.y = 0; car.body.rotation.set(0, 0, 0); for (const w of car.wheels) { w.position.y = w.by; if (w.front) w.rotation.y = .25; } car.anim?.(car, dt, .6, .3);
-  const R = port ? 3.7 : 3.5; s.cam.up.set(0, 1, 0); s.cam.position.set(C.x, C.y + 1.55, -C.d + R); s.cam.lookAt(C.x, C.y + (port ? .42 : .30), -C.d); s.focus.set(.5, .5); s.blur = 0; const S = U.uSun.value; s.sun.target.position.set(C.x, 0, -C.d); s.sun.position.set(C.x + S.x * 34, S.y * 34, -C.d + S.z * 34); light(0, 0); for (const c of track.coins) c.m.visible = false; W.update(C.d); fx.update(dt, s.h * s.pr); snd.drive(0, false, 'wood', false);
+  const s = stage, port = s.w < s.h; U.uTime.value = G.t; turnV = damp(turnV, inp.touch ? 0 : .45, 3, dt); turnT += turnV * dt - inp.dx * .012; inp.dx = 0; car.root.position.set(C.x, C.y + .005, -C.d); car.root.rotation.set(0, turnT, 0); car.body.position.y = 0; car.body.rotation.set(0, 0, 0); car.root.scale.setScalar(1); fire.burn(tab === 'flame' ? 1 : 0, G.t); for (const w of car.wheels) { w.position.y = w.by; if (w.front) w.rotation.y = .25; } car.anim?.(car, dt, .6, .3);
+  const box = $(tab ? 'gs' : 'gc').getBoundingClientRect(), top = box.height ? Math.min(.78, box.top / innerHeight) : .6, mid = damp(gMid, (top + .1) / 2, 8, dt), free = Math.max(.25, top - .1), R = Math.max(port ? 3.7 : 3.5, 1.55 / free); gMid = mid; s.cam.up.set(0, 1, 0); s.cam.position.set(C.x, C.y + 1.55, -C.d + R); s.cam.lookAt(C.x, C.y + .42 - (.5 - mid) * 2 * R * Math.tan(s.cam.fov * Math.PI / 360), -C.d); s.focus.set(.5, .5); s.blur = 0; const S = U.uSun.value; s.sun.target.position.set(C.x, 0, -C.d); s.sun.position.set(C.x + S.x * 34, S.y * 34, -C.d + S.z * 34); light(0, 0); for (const c of track.coins) c.m.visible = false; W.update(C.d); fx.update(dt, s.h * s.pr); snd.drive(0, false, 'wood', false);
 }
 
 // ------------------------------------------------------------ input
@@ -346,9 +433,12 @@ function controls() {
   cv.addEventListener('pointermove', e => { const t = inp.touch; if (!t || t.id !== e.pointerId) return; const px = e.clientX - t.l; inp.dx -= px; t.l = e.clientX; inp.moved += Math.abs(px); if (set.on('finger') && (inp.to !== null || inp.moved > 5)) slide(px); });
   for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(k, e => { if (inp.touch?.id === e.pointerId) end(); });
   const keys = {}; const upd = () => { inp.key = ((keys.ArrowRight || keys.KeyD) ? 1 : 0) - ((keys.ArrowLeft || keys.KeyA) ? 1 : 0); };
-  addEventListener('keydown', e => { keys[e.code] = 1; upd(); if (e.repeat) return; if ($('settings').classList.contains('on')) { if (e.code === 'Escape') open(false); return; } if (e.code === 'Space' || e.code === 'Enter') { if (document.activeElement?.tagName === 'BUTTON') return; if (G.mode === 'title' || G.mode === 'over') startGame(); else if (G.mode === 'pause') go('play'); e.preventDefault(); } if (G.mode === 'garage') { if (e.code === 'ArrowLeft') garageMove(-1); if (e.code === 'ArrowRight') garageMove(1); if (e.code === 'Escape') garageBack(); } if (e.code === 'Escape' || e.code === 'KeyP') pause(); if (e.code.startsWith('Arrow')) e.preventDefault(); });
+  addEventListener('keydown', e => { keys[e.code] = 1; upd(); if (e.repeat) return; if (e.code === 'KeyH') horn(); if (G.mode === 'replay') { if (e.code === 'Escape') go('over'); return; } if ($('daily').classList.contains('on')) { if (e.code === 'Escape') $('dBack').click(); return; } if ($('settings').classList.contains('on')) { if (e.code === 'Escape') open(false); return; } if (e.code === 'Space' || e.code === 'Enter') { if (document.activeElement?.tagName === 'BUTTON') return; if (G.mode === 'title' || G.mode === 'over') startGame(); else if (G.mode === 'pause') go('play'); e.preventDefault(); } if (G.mode === 'garage') { if (e.code === 'ArrowLeft') garageMove(-1); if (e.code === 'ArrowRight') garageMove(1); if (e.code === 'Escape') garageBack(); } if (e.code === 'Escape' || e.code === 'KeyP') pause(); if (e.code.startsWith('Arrow')) e.preventDefault(); });
   addEventListener('keyup', e => { keys[e.code] = 0; upd(); }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; upd(); pause(true); }); document.addEventListener('visibilitychange', () => document.hidden && pause(true));
   $('toG').onclick = $('toG2').onclick = garage; $('gPrev').onclick = () => garageMove(-1); $('gNext').onclick = () => garageMove(1); $('gGo').onclick = garageGo; $('gBack').onclick = garageBack; $('pauseB').onclick = () => pause();
+  $('hornB').addEventListener('pointerdown', e => { e.stopPropagation(); horn(); }); $('oReplay').onclick = watch; $('rBack').onclick = () => go('over');
+  $('toStyle').onclick = () => styling(true); $('gsBack').onclick = () => { styling(false); garageCard(); }; $('gsGo').onclick = shopGo; $('gsTabs').onclick = e => { const t = e.target.closest('button')?.dataset.t; if (t) shop(t); }; $('gsRow').onclick = e => { const i = e.target.closest('button')?.dataset.i; if (i === undefined) return; shop(tab, +i); if (tab === 'horn') snd.horn(+i); else snd.coin(1); };
+  const day = v => { show('daily', v); show('title', !v && G.mode === 'title'); if (v) dailyCard(); else titleText(); }; $('toD').onclick = () => { snd.init(); day(true); }; $('dBack').onclick = () => day(false); $('dGo').onclick = () => { const n = daily.claim(); if (!n) return; earn(n, true); snd.buy(); buzz([30, 40, 60]); dailyCard(); };
   // settings: opened from the title and pause cards, lies over whichever is showing
   tilt = new Tilt(); let busy = false, loud = 3; const say = t => { for (const e of [$('msg'), ...document.querySelectorAll('.gm')]) e.textContent = t; };
   const gy = [...document.querySelectorAll('.gy')], mark = () => { for (const b of gy) { b.hidden = !isTouch; b.setAttribute('aria-pressed', String(tilt.on)); b.lastElementChild.textContent = 'Gyro: ' + (tilt.on ? 'On' : busy ? 'Starting…' : 'Off'); } };
@@ -358,7 +448,7 @@ function controls() {
     finger: v => { if (v) { end(); inp.to = null; } }, tilt: (v, by) => { if (v) { tilt.stop(); mark(); } else if (by) tiltOn(); },
     turn: v => { inp.gain = [.9, 1.35, 2][v]; }, gyro: v => { tilt.range = [30, 20, 12][v]; },
     vol: v => { if (v) loud = v; snd.volume([0, .3, .6, 1.1][v]); $('mute').classList.toggle('off', !v); $('mute').setAttribute('aria-pressed', String(!v)); }, engine: v => { snd.ev = [0, .45, 1][v]; },
-    auto: v => { G.ai = !v; if (G.ai) driver.reset(); else tilt.center?.(); $('autoB').setAttribute('aria-pressed', String(G.ai)); }, buzz: v => { fxOn.buzz = !v; },
+    auto: v => { G.ai = !v; if (G.ai) driver.reset(); else tilt.center?.(); $('autoB').setAttribute('aria-pressed', String(G.ai)); }, buzz: v => { fxOn.buzz = !v; }, race: v => { races = !v; if (v) rivals.off(); }, words: v => { fxOn.words = !v; }, honk: v => { $('hornB').hidden = !!v; },
     gfx: v => stage.quality(v), blur: v => { fxOn.blur = !v; }, shake: v => { fxOn.shake = !v; } };
   if (store.get('pic') === 2 && !store.get('gfx')) store.set('gfx', 4); // the older HD / Fast switch
   stage.onStep = t => store.set('autoTier', t + 1);
@@ -372,20 +462,18 @@ function controls() {
   $('play').onclick = $('again').onclick = $('restart').onclick = startGame; $('resume').onclick = () => { snd.init(); tilt.center(); go('play'); };
   document.addEventListener('contextmenu', e => e.preventDefault());
 }
-function pause(only) { $('pGoal').textContent = goalText(); if (G.mode === 'play') { go('pause'); snd.drive(0, false, 'wood', false); } else if (G.mode === 'pause' && !only) go('play'); }
+function pause(only) { daily.save(); $('pGoal').textContent = goalText(); if (G.mode === 'play') { go('pause'); snd.drive(0, false, 'wood', false); } else if (G.mode === 'pause' && !only) go('play'); }
 
 async function boot() {
   try {
     stage = new Stage($('game')); await loadTextures(p => { $('lb').style.transform = `scaleX(${p * .6})`; });
     buildMaterials(); extraMaterials(patch, TEX); buildGeometry(); await document.fonts?.load('800 40px "Baloo 2"', 'Abc').catch(() => { }); playMaterials();
     for (const t of Object.values(TEX)) stage.r.initTexture(t); track = fresh(); trail = new Tracks(stage.scene); fx = new Particles(stage.scene); rain = new Rain(stage.scene); air = new Air(stage.scene); { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), q = x.createRadialGradient(32, 32, 4, 32, 32, 32); q.addColorStop(0, '#000'); q.addColorStop(.55, 'rgba(0,0,0,.75)'); q.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = q; x.fillRect(0, 0, 64, 64); blob = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 2.1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); blob.renderOrder = 2; blob.visible = false; stage.scene.add(blob); } fire = flames(); shell = bubble(); stage.scene.add(shell); mark = marker(); stage.scene.add(mark); await Promise.race([document.fonts?.load('800 40px "Baloo 2"', 'Abc'), new Promise(r => setTimeout(r, 2500))]).catch(() => { }); useCar(G.car);
-    controls();
-    // every world is built, lit and drawn once while the loading picture is up, so that nothing has to stop for it later
-    const rest = () => new Promise(r => setTimeout(r, 0)), N = 3 * LOOKS; for (let i = N - 1; i >= 0; i--) { const q = stageOf(i); const bar = v => { $('lb').style.transform = `scaleX(${v.toFixed(2)})`; }, from = i < 3 ? .7 + .1 * (2 - i) : .6 + .1 * (N - i) / (N - 3); bar(from); await rest(); setWorld(q.world, q.look); W.reset(); W.update(0); if (i) reflect(q.look); if (i < 3) { stage.cam.position.set(0, 2.3, 6); stage.cam.lookAt(0, .6, -4); stage.render(); await rehearse(q, v => bar(from + .1 * v)); } }
-    for (const [i, c] of CHASERS.entries()) { await rest(); beasts[i] = c.make(); stage.scene.add(beasts[i].root); stage.touch(beasts[i].root); beasts[i].root.visible = false; }
-    { const o = bolt(); stage.scene.add(o); fire.visible = true; stage.touch(o); stage.touch(car.root); fire.visible = false; stage.scene.remove(o); }
-    load(0, 0); titleText(); stage.fade = 0; go('title'); $('load').classList.remove('on');
-    Object.assign(window, { __g: { bowled, landed, run: () => run, inp, slide, P, driver, air, U, MAT, CH, CARS, useCar, garage, garageMove, garageGo, garageBack, visual, G, C, stage, get track() { return track; }, get next() { return next; }, cross, coat, trail, fx, worlds, tick, load, newGame, step, bot, go, crash, WORLDS, place, setWorld, handle } }); requestAnimationFrame(frame);
+    rivals = new Rivals(stage.scene); controls();
+    const bar = v => { $('lb').style.transform = `scaleX(${v})`; return new Promise(r => setTimeout(r, 0)); }; await bar(.7); setWorld(0, 0); W.reset(); W.update(0); await bar(.78); load(0, 0); await bar(.85);
+    fire.visible = true; { const o = bolt(); stage.scene.add(o); await Promise.race([compile(stage.scene), new Promise(r => setTimeout(r, 6000))]).catch(() => { }); await bar(.93); stage.touch(o); stage.touch(rivals.root); stage.touch(fire); stage.scene.remove(o); } rivals.root.visible = false; fire.visible = false; plan();
+    titleText(); stage.fade = 0; go('title'); $('load').classList.remove('on');
+    Object.assign(window, { __g: { later, M, rivals, replay, daily, store, watch, link, shatter, styling, shop, bowled, landed, run: () => run, inp, slide, P, driver, air, U, MAT, CH, CARS, useCar, garage, garageMove, garageGo, garageBack, visual, G, C, stage, get track() { return track; }, get next() { return next; }, cross, coat, trail, fx, worlds, tick, load, newGame, step, bot, go, crash, WORLDS, place, setWorld, handle } }); requestAnimationFrame(frame);
   } catch (e) { console.error(e); $('lt').textContent = '3D graphics (WebGL) couldn’t start on this device. Try another browser.'; }
 }
 boot();

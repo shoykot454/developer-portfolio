@@ -12,7 +12,10 @@ function modest() {
 }
 export const QUALITY = (() => { const pick = saved('gfx') - 1, first = !isTouch ? 0 : modest() ? 2 : 1, auto = pick < 1, tier = auto ? Math.max(first, saved('autoTier') - 1) : pick - 1; return { auto, first, tier, slim: tier > 0 }; })();
 const SLIM = QUALITY.slim, ANISO = SLIM ? 4 : 16;
-export const rnd = (seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; })(20260);
+let seed0 = 20260;
+export const rnd = () => { seed0 = (seed0 + 0x6D2B79F5) | 0; let t = Math.imul(seed0 ^ seed0 >>> 15, 1 | seed0); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+/** Reads or sets the state of the random numbers; a road piece built from the same state comes out the same. */
+export const seed = v => v === undefined ? seed0 : (seed0 = v);
 export const rr = (a, b) => a + (b - a) * rnd();
 export const pick = a => a[Math.floor(rnd() * a.length)];
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -32,10 +35,10 @@ function shrink(img, max) {
 }
 export async function loadTextures(onProgress) {
   const loader = new THREE.TextureLoader(), jobs = [];
-  const add = (key, srgb, repeat) => jobs.push(loader.loadAsync(`tex/${key}.webp`).then(t => {
+  const add = (key, srgb, repeat) => jobs.push(loader.loadAsync(`tex/s/${key}.webp`).then(t => {
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = ANISO; if (isTouch || SLIM) t.image = shrink(t.image, (srgb ? 2048 : 1024) >> (SLIM ? 1 : 0)); TEX[key] = t; onProgress(++done / total);
+    t.anisotropy = ANISO; t.userData.file = 1; TEX[key] = t; onProgress(++done / total);
   }));
   let done = 0; const total = SURF.length * 2 + CUT.length * 2 + PLAIN.length + DATA.length;
   SURF.forEach(k => { add(k, true, true); add(k + '_n', false, true); });
@@ -43,6 +46,14 @@ export async function loadTextures(onProgress) {
   PLAIN.forEach(k => add(k, k !== 'gobo', true));
   DATA.forEach(k => add(k, false, true));
   await Promise.all(jobs);
+}
+
+/** The game opens with small pictures. For the HD setting the full ones take their place one by one, afterwards. `users` lists every texture in use. */
+export function* sharpen(users) {
+  if (SLIM) return; for (const [key, t] of Object.entries(TEX)) { if (!t.userData.file) continue;
+    const img = new Image(); let ok = false; yield new Promise(f => { img.onload = () => { ok = true; f(); }; img.onerror = f; img.src = `tex/${key}.webp`; }); if (!ok || img.width <= t.image.width) continue; yield img.decode?.().catch(() => { });
+    const old = t.source, next = new THREE.Source(isTouch ? shrink(img, t.colorSpace === THREE.SRGBColorSpace ? 2048 : 1024) : img); for (const u of new Set([t, ...users()])) if (u.source === old) { u.dispose(); u.source = next; u.needsUpdate = true; } yield;
+  }
 }
 
 // ------------------------------------------------------------ materials

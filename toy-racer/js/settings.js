@@ -6,6 +6,10 @@ export const GROUPS = [
     ['finger', 'Finger (drag on screen)', ON, 0]]],
   ['Auto mode', [
     ['auto', 'Let the computer drive', ON, 1]]],
+  ['Game', [
+    ['race', 'Racing cars', ON, 0],
+    ['words', 'Messages while driving', ON, 0],
+    ['honk', 'Horn button', ON, 0]]],
   ['Steering strength', [
     ['turn', 'Finger strength', ['Low', 'Medium', 'High'], 1],
     ['gyro', 'Gyro strength', ['Low', 'Medium', 'High'], 1]]],

@@ -58,6 +58,18 @@ export class Sound {
   prize() { [784, 1175, 1568].forEach((f, i) => { this.tone(f, f, .18, .12, 'triangle', i * .06); this.tone(f * 2, f * 2, .25, .03, 'sine', i * .06); }); this.noise(5200, .10, .10, 'highpass', .6); }
   pin(g = 1) { const f = 820 + Math.random() * 520; this.tone(f, f * .82, .07, .13 * g, 'triangle'); this.tone(f * 2.35, f * 2.2, .035, .06 * g, 'sine'); this.noise(2300 + Math.random() * 1200, .035, .32 * g, 'bandpass', 1.6); this.tone(230, 150, .05, .12 * g, 'sine'); }
   strikeAll() { [659, 784, 988, 1319, 1568].forEach((f, i) => { this.tone(f, f, .24, .13, 'triangle', i * .07); this.tone(f * 2, f * 2, .3, .03, 'sine', i * .07); }); this.noise(4200, .5, .10, 'highpass', .5, .1); }
+  combo(k) { [0, 4, 7].forEach((n, i) => { const f = 440 * 2 ** ((n + k * 2) / 12); this.tone(f, f, .16, .12, 'triangle', i * .05); this.tone(f * 2, f * 2, .2, .03, 'sine', i * .05); }); }
+  smash() { this.noise(1800, .16, .8, 'bandpass', .5); this.noise(500, .2, .9); this.tone(150, 60, .18, .5); for (let i = 0; i < 6; i++) this.knock(.12, .06 + Math.random() * .3); }
+  whoosh() { this.noise(700, .5, .28, 'bandpass', .8); this.noise(2600, .6, .12, 'bandpass', .7, .12); this.tone(210, 520, .55, .06, 'sine'); }
+  pass() { this.noise(1300, .3, .22, 'bandpass', .9); [784, 1175].forEach((f, i) => this.tone(f, f, .14, .12, 'triangle', .04 + i * .08)); }
+  nudge() { this.noise(900, .07, .3, 'bandpass', 1); this.tone(260, 130, .08, .18); }
+  horn(k) {
+    if (k === 1) { for (const t of [0, .16]) for (const [f, g] of [[2350, .14], [3720, .07], [5180, .035]]) this.tone(f, f * .995, .5, g, 'sine', t); return; }
+    if (k === 2) { for (const t of [0, .2]) { this.tone(420, 250, .13, .22, 'sawtooth', t); this.noise(1100, .12, .3, 'bandpass', 4, t); } return; }
+    if (k === 3) { for (const f of [147, 185, 220]) { this.tone(f, f, .75, .13, 'sawtooth'); this.tone(f * 1.005, f, .75, .08, 'square'); } return; }
+    if (k === 4) { [523, 523, 523, 659, 784, 659, 784].forEach((f, i) => { const t = [0, .1, .2, .3, .45, .6, .7][i]; this.tone(f, f, .13, .12, 'square', t); this.tone(f * 1.5, f * 1.5, .13, .05, 'sawtooth', t); }); return; }
+    for (const t of [0, .17]) for (const f of [415, 523]) { this.tone(f, f, .13, .11, 'square', t); this.tone(f * 2, f * 2, .13, .04, 'sawtooth', t); }
+  }
   turbo() { this.tone(70, 260, .55, .22, 'sawtooth'); this.tone(140, 620, .5, .07, 'triangle'); for (let i = 0; i < 5; i++) this.noise(700 + i * 900, .16, .16 + i * .03, 'bandpass', .8, i * .07); this.noise(2600, .9, .22, 'bandpass', .5, .34); [988, 1319, 1976].forEach((f, i) => this.tone(f, f, .2, .09, 'triangle', i * .05)); }
   pop() { this.tone(520, 1500, .10, .22, 'sine'); this.noise(2600, .16, .35, 'bandpass', .7, .02); this.tone(900, 300, .25, .08, 'triangle', .06); }
   close() { this.noise(900, .10, .16, 'bandpass', 1.2); this.noise(1700, .22, .24, 'bandpass', 1.1, .05); this.tone(1320, 1760, .10, .07, 'triangle', .12); }

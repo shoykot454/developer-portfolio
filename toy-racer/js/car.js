@@ -39,9 +39,9 @@ function bodyGeometry() {
   return g;
 }
 /** Paint and matching bump map, seen from above: stripes, shut lines, vents, rivets, fine scratches and road dust. */
-function paint() {
+function paint(base = '#0049c0') {
   const W = 2048, H = 2048, mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; }, a = mk(), b = mk(), g = a.getContext('2d'), h = b.getContext('2d'), X = x => (x + .5) * W, Z = z => (.5 - z / 1.74) * H, R = Math.random;
-  g.fillStyle = '#0049c0'; g.fillRect(0, 0, W, H); h.fillStyle = '#808080'; h.fillRect(0, 0, W, H);
+  g.fillStyle = base; g.fillRect(0, 0, W, H); h.fillStyle = '#808080'; h.fillRect(0, 0, W, H);
   for (const s of [-1, 1]) { const l = Math.min(X(s * .05), X(s * .165)), w = W * .115; g.fillStyle = '#fbfbf6'; g.fillRect(l, 0, w, H); g.fillStyle = '#fbfbf6'; for (const q of [l - 14, l + w + 8]) g.fillRect(q, 0, 6, H); }
   const line = f => { h.strokeStyle = '#1c1c1c'; h.lineWidth = 7; h.beginPath(); f(h); h.stroke(); g.strokeStyle = 'rgba(4,10,30,.85)'; g.lineWidth = 4; g.beginPath(); f(g); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = 1.5; g.save(); g.translate(3, 3); g.beginPath(); f(g); g.stroke(); g.restore(); };
   const box = (x0, z0, x1, z1, r) => line(c => c.roundRect(X(x0), Z(z1), X(x1) - X(x0), Z(z0) - Z(z1), r));
@@ -53,6 +53,7 @@ function paint() {
   for (let i = 0; i < 5200; i++) { const y = R(), k = y > .84 || y < .10 ? 1 : .22; g.fillStyle = `rgba(150,118,84,${(R() * .30 * k).toFixed(3)})`; g.beginPath(); g.ellipse(R() * W, y * H, .8 + R() * 5, .8 + R() * 3, R() * 3, 0, 7); g.fill(); }
   return [a, b].map((c, i) => { const t = new THREE.CanvasTexture(c); t.colorSpace = i ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = 16; return t; });
 }
+export const paintMap = c => paint(c)[0];
 function plate() { const c = document.createElement('canvas'); c.width = 512; c.height = 192; const g = c.getContext('2d'); g.fillStyle = '#ffc914'; g.fillRect(0, 0, 512, 192); g.strokeStyle = '#16181c'; g.lineWidth = 9; g.beginPath(); g.roundRect(14, 14, 484, 164, 22); g.stroke(); g.fillStyle = '#16181c'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 112px "Baloo 2",sans-serif'; g.fillText('TOY 1', 256, 106); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t; }
 /** Woven cloth, used as a bump map. */
 function weave() { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const o = (x + y) % 2, k = o ? g.createLinearGradient(x * 8, 0, x * 8 + 8, 0) : g.createLinearGradient(0, y * 8, 0, y * 8 + 8); k.addColorStop(0, '#333'); k.addColorStop(.5, o ? '#fff' : '#ccc'); k.addColorStop(1, '#333'); g.fillStyle = k; g.fillRect(x * 8, y * 8, 8, 8); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 3); t.anisotropy = 8; return t; }
@@ -65,6 +66,7 @@ export function buildCar(kind = 'buggy') {
     body: P({ map: pt[0] ?? null, bumpMap: pt[1] ?? null, bumpScale: 1.6, roughness: .32, clearcoat: 1, clearcoatRoughness: .07 }),
     red: P({ color: 0xd3101c, roughness: .3, clearcoat: .8 }), chrome: P({ color: 0xe8edf0, metalness: 1, roughness: .16 }),
     white: P({ color: 0xf4f3ec, roughness: .4 }), black: P({ color: 0x0b0b0c, roughness: .55 }), tyre: P({ color: 0x17171a, roughness: .88 }),
+    rim: P({ color: 0xe8edf0, metalness: 1, roughness: .16 }, .6),
     amber: P({ color: 0xff8400, roughness: .2, clearcoat: 1, emissive: 0x9a3c00, envMapIntensity: .7 }), rlamp: P({ color: 0xe01010, roughness: .2, emissive: 0x700000 }),
     skin: P({ color: 0xe2b48e, roughness: .6 }, 0), vest: P({ color: 0xd0151a, roughness: .8, bumpMap: wv, bumpScale: 1.5 }, 0), shirt: P({ color: 0xefe6d6, roughness: .9, bumpMap: wv, bumpScale: 1.5 }, 0), hair: P({ color: 0x3a2010, roughness: .7 }, 0), strap: P({ color: 0x3b2a1c, roughness: .65 }, 0),
     teal: P({ color: 0x0f8fd0, roughness: .8, bumpMap: wv, bumpScale: 1.2 }, 0), lime: P({ color: 0x2fc45a, roughness: .8, bumpMap: wv, bumpScale: 1.2 }, 0),
@@ -136,8 +138,8 @@ export function buildCar(kind = 'buggy') {
     for (const s of [-1, 1]) { at(new THREE.BoxGeometry(.036, .02, .030), s * .062, s * .05, .211, s * .3); at(new THREE.BoxGeometry(.026, .02, .021), s * .021, s * .05 + .11, .212, s * .5); at(new THREE.BoxGeometry(.014, .034, .018), s * .080, s * .05, .188); at(new THREE.BoxGeometry(.004, .028, .004), s * .0855, .05, .150); } } // chunky tread, shoulder lugs, sidewall ribs
   for (const s of [-1, 1]) for (const r of [.134, .166]) W(M.tyre, new THREE.TorusGeometry(r, .0035, 6, 48), s * .0845, 0, 0, 0, PI / 2);
   for (const s of [-1, 1]) {
-    W(M.chrome, new THREE.TorusGeometry(.108, .012, 8, 32), s * .075, 0, 0, 0, PI / 2); W(M.chrome, cyl(.03, .034, .04), s * .065, 0, 0, 0, 0, PI / 2); W(M.red, cyl(.018, .018, .01), s * .088, 0, 0, 0, 0, PI / 2); for (let i = 0; i < 6; i++) { const a = (i + .5) / 6 * PI * 2; W(M.black, cyl(.006, .006, .01, 6), s * .078, Math.cos(a) * .088, Math.sin(a) * .088, 0, 0, PI / 2); }
-    for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; W(M.chrome, new THREE.BoxGeometry(.018, .1, .024), s * .06, Math.cos(a) * .058, Math.sin(a) * .058, a); }
+    W(M.rim, new THREE.TorusGeometry(.108, .012, 8, 32), s * .075, 0, 0, 0, PI / 2); W(M.chrome, cyl(.03, .034, .04), s * .065, 0, 0, 0, 0, PI / 2); W(M.red, cyl(.018, .018, .01), s * .088, 0, 0, 0, 0, PI / 2); for (let i = 0; i < 6; i++) { const a = (i + .5) / 6 * PI * 2; W(M.black, cyl(.006, .006, .01, 6), s * .078, Math.cos(a) * .088, Math.sin(a) * .088, 0, 0, PI / 2); }
+    for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; W(M.rim, new THREE.BoxGeometry(.018, .1, .024), s * .06, Math.cos(a) * .058, Math.sin(a) * .058, a); }
   }
   W(M.black, cyl(.104, .104, .09), 0, 0, 0, 0, 0, PI / 2);
   const wheelProto = bake(wl), wheels = [];
@@ -162,7 +164,7 @@ export function buildCar(kind = 'buggy') {
     const leg = new THREE.Group(); leg.position.set(s * .045, .05, 0); const l = new THREE.Mesh(new THREE.CapsuleGeometry(.032, .17, 5, 10).translate(0, -.1, 0), M.skin), f = new THREE.Mesh(sph(.036, 12, 10).translate(0, -.225, -.02), M.black); l.castShadow = f.castShadow = true; leg.add(l, f); leg.rotation.x = 1.45; driver.add(leg); limbs.push(leg);
   }
   const root = new THREE.Group(), tilt = new THREE.Group(); root.rotation.order = 'YXZ'; tilt.add(body, driver, ...wheels); root.add(tilt);
-  return { kind, seat: spec.seat, hc: spec.hc, arm: spec.arm ?? 1.25, leg: spec.legs?.[0] ?? 1.45, anim: spec.anim, root, tilt, body, wheels, driver, limbs, aseg, ax: 0, az: 0, avx: 0, avz: 0 };
+  return { kind, mats: { rim: M.rim, body: M.body, main: spec.main ?? [] }, seat: spec.seat, hc: spec.hc, arm: spec.arm ?? 1.25, leg: spec.legs?.[0] ?? 1.45, anim: spec.anim, root, tilt, body, wheels, driver, limbs, aseg, ax: 0, az: 0, avx: 0, avz: 0 };
 }
 
 /** Two tread ribbons that follow the rear wheels. */

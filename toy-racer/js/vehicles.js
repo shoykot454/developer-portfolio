@@ -80,11 +80,11 @@ function rickshaw({ M, P, A, tube, cyl, sph, bake, add }) {
   // pedals
   const crank = new THREE.Group(), K = new Map(), k = (m, g, ...t) => add(K, m, g, ...t); k(M.chrome, cyl(.055, .055, .008, 24), .03, 0, 0, 0, 0, PI / 2); for (const s of [-1, 1]) { k(M.chrome, new THREE.BoxGeometry(.014, .1, .014), s * .05, s * .05, 0); k(M.black, new THREE.BoxGeometry(.07, .016, .04), s * .09, s * .1, 0); } crank.add(bake(K)); crank.position.set(0, .27, -.30);
   let ph = 0;
-  return { seat: [0, .72, -.13], hc: .55, extra: [steer, crank], legs: [.62, .62], arm: 1.05, wheels: [[0, -.78, .3, 1, 'spoke'], [-.43, .5, .3, 0, 'spoke'], [.43, .5, .3, 0, 'spoke']],
+  return { main: [M.red], seat: [0, .72, -.13], hc: .55, extra: [steer, crank], legs: [.62, .62], arm: 1.05, wheels: [[0, -.78, .3, 1, 'spoke'], [-.43, .5, .3, 0, 'spoke'], [.43, .5, .3, 0, 'spoke']],
     anim(car, dt, v, st) { ph += v * dt * 1.15; steer.rotation.y = -st * .42; crank.rotation.x = -ph; car.limbs[1].rotation.x = .62 + Math.sin(ph) * .34; car.limbs[3].rotation.x = .62 - Math.sin(ph) * .34; } };
 }
 function spokeWheel({ M, P, bake, add, cyl }) {
-  const l = new Map(), W = (m, g, ...t) => add(l, m, g, ...t); W(M.tyre, new THREE.TorusGeometry(.278, .022, 10, 48).rotateY(PI / 2)); W(M.chrome, new THREE.TorusGeometry(.254, .011, 8, 48).rotateY(PI / 2)); W(M.chrome, cyl(.024, .024, .1, 14), 0, 0, 0, 0, 0, PI / 2);
+  const l = new Map(), W = (m, g, ...t) => add(l, m, g, ...t); W(M.tyre, new THREE.TorusGeometry(.278, .022, 10, 48).rotateY(PI / 2)); W(M.rim, new THREE.TorusGeometry(.254, .015, 8, 48).rotateY(PI / 2)); W(M.chrome, cyl(.024, .024, .1, 14), 0, 0, 0, 0, 0, PI / 2);
   for (let i = 0; i < 24; i++) { const a = i / 24 * PI * 2, s = i % 2 ? 1 : -1; W(M.chrome, cyl(.0028, .0028, .236, 4).translate(0, .136, 0), s * .02, 0, 0, a, 0, s * .07); } for (let i = 0; i < 3; i++) W([M.red, M.amber, M.lime][i], new THREE.TorusGeometry(.034 + i * .009, .005, 6, 24).rotateY(PI / 2), (i - 1) * .03, 0, 0); return bake(l);
 }
 
@@ -112,7 +112,7 @@ function cng({ M, P, A, tube, cyl, sph }) {
   A(M.white, cyl(.024, .024, .1), .27, .19, .86, PI / 2); A(M.black, cyl(.017, .017, .012), .27, .19, .912, PI / 2);
   // seats and handlebar
   A(M.black, rbox(.3, .08, .24, .035), 0, .42, -.18); A(M.red, rbox(.74, .1, .28, .04), 0, .56, .50); A(M.red, rbox(.74, .3, .08, .035), 0, .74, .67); A(M.black, cyl(.02, .02, .34), 0, .56, -.49, .3); A(M.black, tube([[-.2, .72, -.40], [-.1, .73, -.45], [.1, .73, -.45], [.2, .72, -.40]], .014));
-  return { seat: [0, .43, -.17], hc: .55, arm: 1.3, wheels: [[0, -.80, .19, 1, 'tyre', .8], [-.41, .5, .19, 0, 'tyre', .85], [.41, .5, .19, 0, 'tyre', .85]] };
+  return { main: [green], seat: [0, .43, -.17], hc: .55, arm: 1.3, wheels: [[0, -.80, .19, 1, 'tyre', .8], [-.41, .5, .19, 0, 'tyre', .85], [.41, .5, .19, 0, 'tyre', .85]] };
 }
 
 // ------------------------------------------------------------ painted truck
@@ -137,6 +137,6 @@ function truck({ M, P, A, tube, cyl, sph }) {
   // seat and wheel
   A(M.red, rbox(.7, .1, .24, .04), 0, .56, -.27); A(M.black, new THREE.TorusGeometry(.09, .012, 8, 26), 0, .74, -.45, -.9);
   const load = new THREE.Group(); for (const [x, z, Y, r] of [[-.27, .08, 0, .15], [.05, .04, 0, .16], [.3, .12, 0, .14], [-.1, .32, 0, .16], [.22, .38, 0, .155], [-.3, .5, 0, .15], [.02, .6, 0, .16], [.3, .66, 0, .145], [-.26, .78, 0, .15], [.08, .84, 0, .1], [-.12, .15, .17, .14], [.14, .24, .17, .14], [-.14, .47, .17, .15], [.14, .54, .17, .14], [-.1, .7, .16, .13]]) { const t = bigTomato(r); t.position.set(x, .60 + Y, z); t.rotation.set(x * 5, z * 7, Y * 6 + x * 3); load.add(t); }
-  return { seat: [0, .585, -.27], hc: .6, arm: 1.2, extra: [load], sc: .86, wheels: [[-.40, -.66, .215, 1, 'tyre', 1], [.40, -.66, .215, 1, 'tyre', 1], [-.38, .52, .215, 0, 'tyre', 1.35], [.38, .52, .215, 0, 'tyre', 1.35]] };
+  return { main: [yel], seat: [0, .585, -.27], hc: .6, arm: 1.2, extra: [load], sc: .86, wheels: [[-.40, -.66, .215, 1, 'tyre', 1], [.40, -.66, .215, 1, 'tyre', 1], [-.38, .52, .215, 0, 'tyre', 1.35], [.38, .52, .215, 0, 'tyre', 1.35]] };
 }
 export const BUILD = { rickshaw, cng, truck, spokeWheel };

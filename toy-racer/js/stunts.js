@@ -57,3 +57,37 @@ export function kicker(b, mat) {
   const d = R.d1 + b.air(R.slope, R.y1 - y) * .97, m = b.mesh(G.target, MAT.toyS, false); m.position.set(X, y + .024, -d); b.t.pads.push({ x: X, d, r: 1.0, l: 3.4, d0: a, d1: D + L });
   b.L([D + 3, x], [D + 11, X], [d + 6, X], [D + L, x]); b.coins(5, R.d1 + 1, d - 2, X, q => { const t = (q - R.d1) / b.v; return R.y1 + b.v * R.slope * t - 11.5 * t * t + .5; }); b.d += L;
 }
+
+/** A looping on one side of a wide road. A car in its lane goes round, one beside it drives past. */
+export function looping(b, mat) {
+  const x = b.x, y = b.y, D = b.d, s = pick([-1, 1]), L = 58, R = 2.75, d0 = D + 27, shift = 2.4, X = x - s * .55, hw = .95; b.deck({ len: L, cx: x + s * .25, hw: 3.75, n: 5, mat });
+  const n = QUALITY.slim ? 46 : 84, T = [], at = (a, u, h) => { const c = Math.cos(a), q = Math.sin(a), r = R - h; return new V3(X + s * shift * sm(a / (2 * PI)) + u, y + .03 + R - r * c, -(d0 + r * q)); };
+  const strip = (u0, u1, h0, h1, col) => { // a bar with four sides that follows the ring
+    const p = [], N = [], quad = (a, b, c, d) => p.push(a, b, c, a, c, d); for (let i = 0; i < n; i++) { const a = i / n * 2 * PI, e = (i + 1) / n * 2 * PI, k = [[u0, h1], [u1, h1], [u1, h0], [u0, h0]]; for (let j = 0; j < 4; j++) { const [q, w] = [k[j], k[(j + 1) % 4]]; quad(at(a, ...q), at(a, ...w), at(e, ...w), at(e, ...q)); const o = [1, 0, -1, 0][j], m = t => [[0, 1, 0, -1][j], o * Math.cos(t), o * Math.sin(t)]; for (const t of [a, a, e, a, e, e]) N.push(...m(t)); } }
+    const g = new THREE.BufferGeometry().setFromPoints(p); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); return paintG(g, col); };
+  const O = 0xff7a10, B = BLUE; T.push(strip(-hw, hw, -.10, 0, O)); for (const q of [-1, 1]) T.push(strip(q * hw - .07, q * hw + .07, -.13, .15, B)); for (const q of [-.42, .42]) T.push(strip(q - .05, q + .05, -.01, .012, WHITE));
+  const bare = g => { g.deleteAttribute('uv'); return g; }, post = (px, h, c, dz = 0) => T.push(bare(paintG(new THREE.CylinderGeometry(.11, .14, h, 16).translate(px, y + h / 2, -(d0 + dz)), c)), bare(paintG(new THREE.CylinderGeometry(.3, .36, .14, 20).translate(px, y + .07, -(d0 + dz)), 0x22252b)));
+  const p0 = X - s * 1.3, p1 = X + s * (shift + 1.3), top = 2 * R + .5; post(p0, top, B); post(p1, top, B); T.push(bare(paintG(new THREE.CylinderGeometry(.12, .12, Math.abs(p1 - p0) + .3, 16).rotateZ(PI / 2).translate((p0 + p1) / 2, y + top, -d0), WHITE)), bare(paintG(new THREE.CylinderGeometry(.07, .07, .42, 10).translate(X + s * shift / 2, y + top - .22, -d0), 0x22252b)));
+  for (const q of [p0, p1]) T.push(bare(paintG(new THREE.SphereGeometry(.24, 20, 14).translate(q, y + top + .1, -d0), RED)));
+  for (let i = 0; i < 10; i++) { const u = e => .98 + 2.3 * sm(e / 10), a = i, e = i + 1, A = new V3(X + s * u(a), y + .2, -(d0 - 1.2 - a)), C = new V3(X + s * u(e), y + .2, -(d0 - 1.2 - e)), l = A.distanceTo(C); T.push(bare(paintG(new THREE.BoxGeometry(.16, .4, l + .03).rotateY(Math.atan2(C.x - A.x, C.z - A.z)).translate((A.x + C.x) / 2, y + .2, (A.z + C.z) / 2), i % 2 ? RED : WHITE))); }
+  b.later(() => b.mesh(mergeGeometries(T), MAT.toy));
+  for (let i = 0; i < 4; i++) { const a = d0 - 13 + i * 2.6, v = (q, z) => [X + q, y + .022, -z], g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([...v(-.5, a), ...v(.5, a), ...v(0, a + 1.1)], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(6), 2)); g.computeVertexNormals(); b.add('orange', g); }
+  b.t.loops.push({ x: X, d: d0, y, s, R, shift }); b.ob({ x: p0, d: d0, r: .16, y0: y, y1: y + 6, post: 1 });
+  for (let i = 1; i < 8; i++) { const a = i / 8 * 2 * PI, q = at(a, 0, .6); b.coin(q.x, -q.z, q.y); b.t.coins.at(-1).ring = 1; }
+  b.L([D + 3, x], [D + 13, X], [d0 + .2, X], [d0 + 3, X + s * shift], [d0 + 12, X + s * shift], [D + L, x]); b.coins(3, D + 12, D + 18, X); b.coins(4, d0 + 8, d0 + 16, d => X + s * shift - s * (shift - .55) * sm((d - d0 - 9) / 14)); b.d += L;
+}
+const sm = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+/** Keeps a car on the way it has chosen, and starts the ride once it is in the lane. Returns true when it hits the rail. */
+export function loopGate(track, C) {
+  for (const q of track.loops) {
+    const e = q.d - C.d; if (e > 12 || e < -2) continue; const u = (C.x - q.x) * q.s; let hit = false;
+    if (e > 0 && !C.air) { const lim = e < 1.2 ? .5 : .5 + 2.3 * sm((e - 1.2) / 10); if (u > lim) { C.x = q.x + q.s * lim; if (C.vx * q.s > 0) C.vx *= -.1; hit = u > lim + .05; } if (e < 5 && u < -.55 && u > -1.9) C.x += (u < -1.1 ? -1 : 1) * q.s * .05; }
+    if (e <= 0 && !q.done) { q.done = 1; if (u > -1.15 && C.y < q.y + .5) C.loop = { q, a: 0, x0: C.x, v: C.v }; } return hit;
+  } return false;
+}
+/** One step round the ring. Returns true when the car is back on the road. */
+export function loopRide(dt, C) {
+  const l = C.loop, q = l.q; C.v = Math.max(C.v, 13); l.a += C.v * (1 - .22 * Math.sin(l.a / 2) ** 2) * dt / q.R; const a = Math.min(l.a, 2 * PI);
+  C.x = l.x0 + (q.x - l.x0) * sm(a / 2) + q.s * q.shift * sm(a / (2 * PI)); C.d = q.d + q.R * Math.sin(a); C.y = q.y + .03 + q.R * (1 - Math.cos(a)); C.g0 = C.y; C.h = 0; C.vx = 0; C.vy = 0; C.air = false; C.kind = 'mat';
+  if (l.a < 2 * PI) return false; C.loop = null; C.d = q.d + .01; C.y = C.g0 = q.y; C.x = q.x + q.s * q.shift; C.pitch = 0; return true;
+}
