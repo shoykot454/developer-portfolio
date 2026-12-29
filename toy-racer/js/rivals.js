@@ -4,6 +4,7 @@ import { mergeGeometries } from './props.js';
 import { paintG } from './playroom.js';
 import { rbox } from './vehicles.js';
 import { GRAV } from './track.js';
+import { balloons } from './rides.js';
 const PI = Math.PI, N = 2, PLACE = ['1st', '2nd', '3rd'], M4 = new THREE.Matrix4(), E = new THREE.Euler(0, 0, 0, 'YXZ'), Q = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), P = new THREE.Vector3();
 
 /** A little racing car in one mesh; forward is -z. */
@@ -22,7 +23,7 @@ function wheel() {
 }
 export class Rivals {
   constructor(scene) {
-    this.root = new THREE.Group(); scene.add(this.root); this.cars = [[0xd81f26, 0xffc21a], [0x7a2fc0, 0x35d07a]].map(c => { const o = new THREE.Mesh(racer(...c), MAT.toy); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this.root.add(o); return { o, spin: 0 }; });
+    this.root = new THREE.Group(); scene.add(this.root); this.cars = [[0xd81f26, 0xffc21a], [0x7a2fc0, 0x35d07a]].map(c => { const o = new THREE.Mesh(racer(...c), MAT.toy); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this.root.add(o); const up = balloons(true); this.root.add(up); return { o, up, spin: 0 }; });
     this.w = new THREE.InstancedMesh(wheel(), MAT.toy, N * 4); this.w.castShadow = true; this.w.frustumCulled = false; this.root.add(this.w); this.off();
   }
   off() { this.on = false; this.live = false; this.root.visible = false; this.draft = 0; }
@@ -35,7 +36,7 @@ export class Rivals {
   place() { return 1 + this.cars.filter(r => !r.dead && r.ahead).length; }
   honk(C) { let n = 0; for (const r of this.cars) { const g = r.d - C.d; if (this.live && g > 0 && g < 13) { r.aside = 1.6; r.lane = r.x > C.x ? 1 : -1; n++; } } return n; }
   step(dt, C, track, ev) {
-    if (!this.live) return; this.t += dt; this.draft = 0; const run = C.d - this.d0, z = track.chase, over = run > this.len || z && C.d > z.d0 - 42 || C.d > track.end - 48;
+    if (!this.live) return; this.t += dt; this.draft = 0; const run = C.d - this.d0, z = track.chase ?? track.boss, over = run > this.len || z && C.d > z.d0 - 42 || C.d > track.end - 48;
     if (this.on && over) { this.on = false; ev.push(['race', this.place()]); }
     let any = false; for (const [i, r] of this.cars.entries()) {
       if (r.dead) continue; any = true; const gap = r.d - C.d, dx = r.x - C.x; r.aside -= dt;
@@ -49,6 +50,7 @@ export class Rivals {
       const at = d => { const q = track.loops.find(q => d > q.d - 15 && d < q.d + 8); if (q) return q.x - q.s * 2.35; const k = track.racks.find(k => k.t < 0 && d > k.d - 14 && d < k.d + 4); return k ? k.cx - Math.sign(k.p[0].x - k.cx) * 1.5 : track.lineAt(d); }, look = r.d + 2.5, base = at(look); let off = 0; if (!track.loops.some(q => Math.abs(q.d - r.d) < 18) && !track.racks.some(k => k.t < 0 && Math.abs(k.d - r.d) < 14) && !track.zones.some(q => r.d > q.d0 - 5 && r.d < q.d1)) for (const k of [r.aside > 0 ? 1.9 : 1.15, .6]) { const X = base + r.lane * k, h = track.hit(X + r.lane * .4, look, r.gy + 1), q = track.hit(X, r.d, r.gy + 1); if (h && q && !track.O.some(o => !o.wet && !o.ghost && o.d - r.d > -1 && o.d - r.d < 7 && Math.abs(o.x - X) < o.r + .6)) { off = r.lane * k; break; } }
       const was = r.x; r.x = damp(r.x, base + off, 4.2, dt);
       if (Math.abs(gap) < 1.5 && Math.abs(dx) < .88 && Math.abs(r.y - C.y) < .8) { const s = Math.sign(dx) || r.lane; if (track.hit(C.x + s * 1.25, r.d, r.gy + .6)) r.x = damp(r.x, C.x + s * .95, 14, dt); r.lane = s; if (gap > .4 && Math.abs(dx) < .6) { r.push = .35; C.v *= .992; } if (!(r.hit > this.t)) { r.hit = this.t + .7; ev.push('nudge'); } }
+      const fl = track.ride(r.d), pose = fl?.pose(r.d); r.fl = fl?.kind === 'fly'; r.roll = pose?.roll ?? 0; if (fl) { if (pose.x !== null) r.x = pose.x; else r.x = clamp(r.x, fl.x - 2.9, fl.x + 2.9); r.y = r.low = r.gy = pose.y; r.vy = 0; r.air = false; r.vx = pose.x === null ? (r.x - was) / dt : 0; r.spin -= v * dt / .2; continue; }
       r.vx = (r.x - was) / dt; const g = track.hit(r.x, r.d, r.y + (r.vy < 0 ? 1.4 : .6)), gy = g ? g.y : -99;
       if (!r.air) { if (gy < r.y - .12) { r.air = true; } else { r.vy = damp(r.vy, clamp((gy - r.gy) / dt, -8, 7), 30, dt); r.y = gy; } } if (r.air) { r.vy -= GRAV * dt; r.y += r.vy * dt; if (gy > -90 && r.y <= gy) { r.y = gy; r.air = false; r.vy = 0; } else if (r.y < r.low - 1.1) { r.vy = 7.5; } } else r.low = r.y; if (gy > -90) r.gy = gy;
       r.spin -= v * dt / .2;
@@ -56,7 +58,7 @@ export class Rivals {
     this.pull = this.draft; if (!any) this.off();
   }
   draw(dt) {
-    if (!this.live) return; let n = 0; for (const r of this.cars) { r.o.visible = !r.dead; r.ry = damp(r.ry ?? 0, clamp(-r.vx * .055, -.4, .4), 9, dt); r.rx = damp(r.rx ?? 0, clamp(r.vy * .05, -.35, .35), 9, dt); r.o.position.set(r.x, r.y + .01, -r.d); r.o.rotation.set(r.rx, r.ry, -r.ry * .25, 'YXZ'); r.o.updateMatrix();
+    if (!this.live) return; let n = 0; for (const r of this.cars) { r.o.visible = !r.dead; r.ry = damp(r.ry ?? 0, clamp(-r.vx * .055, -.4, .4), 9, dt); r.rx = damp(r.rx ?? 0, clamp(r.vy * .05, -.35, .35), 9, dt); r.o.position.set(r.x, r.y + .01, -r.d); r.o.rotation.set(r.rx, r.ry, r.roll ? r.roll : -r.ry * .25, 'YXZ'); r.o.updateMatrix(); r.up.visible = r.fl && !r.dead; if (r.up.visible) r.up.position.copy(r.o.position);
       for (const [x, z] of [[-.46, -.55], [.46, -.55], [-.46, .52], [.46, .52]]) { M4.compose(P.set(x, .205, z), Q.setFromEuler(E.set(r.spin, z < 0 ? r.ry * 1.2 : 0, 0)), r.dead ? P.clone().set(1e-4, 1e-4, 1e-4) : ONE); this.w.setMatrixAt(n++, M4.premultiply(r.o.matrix)); } } this.w.instanceMatrix.needsUpdate = true;
   }
   label() { return PLACE[this.place() - 1]; }

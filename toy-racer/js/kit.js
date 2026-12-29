@@ -38,8 +38,8 @@ export const post = (b, x, y0, y1, d, r = .17, c = 0x8a5c34) => put(b, J([[cyl(r
 /** Collects models for one stretch of scenery and joins them, so that a whole stretch is a handful of draws. */
 export class Pile {
   constructor() { this.m = new Map(); }
-  add(g, x, y, z, ry = 0, s = 1, rx = 0, rz = 0, mat = MAT.toyS) { if (!this.m.has(mat)) this.m.set(mat, []); const k = mat === MAT.lampG ? 1 : rr(.86, 1.08), M = mtx(x, y, z, s, ry, rx, rz), at = g => { const q = g.clone().applyMatrix4(M), c = q.attributes.color; for (let i = 0; i < c.array.length; i++) c.array[i] *= k; return q; }, q = at(g); this.m.get(mat).push([q, g.userData.far ? at(g.userData.far) : q]); }
-  into(g, cast = !SLIM) { for (const [mat, l] of this.m) { const two = l.some(([a, b]) => a !== b); for (const i of two ? [0, 1] : [0]) { const o = new THREE.Mesh(mergeGeometries(l.map(p => p[i])), mat); o.castShadow = cast && mat !== MAT.lampG; o.receiveShadow = true; g.add(two ? lod(i ? 'lo' : 'hi', o) : o); } } return g; }
+  add(g, x, y, z, ry = 0, s = 1, rx = 0, rz = 0, mat = MAT.toyS) { if (!this.m.has(mat)) this.m.set(mat, []); const k = mat.isMeshBasicMaterial ? 1 : rr(.86, 1.08), M = mtx(x, y, z, s, ry, rx, rz), at = g => { const q = g.clone().applyMatrix4(M), c = q.attributes.color; for (let i = 0; i < c.array.length; i++) c.array[i] *= k; return q; }, q = at(g); this.m.get(mat).push([q, g.userData.far ? at(g.userData.far) : q]); }
+  into(g, cast = !SLIM) { for (const [mat, l] of this.m) { const two = l.some(([a, b]) => a !== b); for (const i of two ? [0, 1] : [0]) { const o = new THREE.Mesh(mergeGeometries(l.map(p => p[i])), mat); o.castShadow = cast && !mat.isMeshBasicMaterial; if (mat.transparent) o.renderOrder = 1; o.receiveShadow = true; g.add(two ? lod(i ? 'lo' : 'hi', o) : o); } } return g; }
 }
 /** Scenery made of three different stretches that take turns for ever. */
 export class Land {

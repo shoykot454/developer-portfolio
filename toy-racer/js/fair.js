@@ -83,4 +83,6 @@ export const W5 = {
   hay(b) { const x = b.x; leap(b, (d0, len) => road(b, len, { d0 }), (d0, len, y) => { road(b, len, { d0, y }); for (const s of [-1, 1]) for (const q of [2, 7, 12]) put(b, D.hay, x + s * 6, b.fy, d0 + q, rnd() * 6, .8, MAT.toyS); }, { h: 1.0, drop: .1, tail: 24 }); },
   bales(b) { road(b, 60); const y = b.y; weave(b, 60, [16, 30, 44], (X, d, i, k) => { for (const [q, h] of [[0, 0], [k * 1.75, 0], [k * .85, 1.45]]) put(b, D.bale, X + q, y + .82 + h, d, 0, .85, MAT.toyS); b.ob({ x: X + k * 1.75, d, r: .85, y0: y, y1: y + 1.7 }); return { r: .92, h: 2.8 }; }, { off: 1.55, lane: 1.5 }); },
 };
+/** The eight people of the fair, for other worlds to borrow. */
+export const folk = () => { landMaterials(); models(); return D.folk; };
 needs(W5, () => { playMaterials(); landMaterials(); models(); });

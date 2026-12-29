@@ -8,7 +8,7 @@ export class Driver {
   /** Free space either side of the racing line over the next stretch, 0..1: how relaxed the driver can be. */
   space(C, track) {
     let r = 1; const far = 3 + C.v * .95;
-    for (let q = 1; q < far; q += 2) { const d = C.d + q, x = track.lineAt(d), h = track.hit(x, d, C.y + 1.8); if (!h) { r = 0; break; } for (const s of [-1, 1]) { let w = .5, k; while (w < 1.8 && (k = track.hit(x + s * (w + .4), d, C.y + 1.8)) && Math.abs(k.y - h.y) < .4) w += .4; r = Math.min(r, (w - .7) / 1.1); } }
+    for (let q = 1; q < far; q += 2) { const d = C.d + q, x = track.lineAt(d), h = track.hit(x, d, C.y + 1.8); if (!h) { if (track.ride(d)?.kind === 'fly') continue; r = 0; break; } for (const s of [-1, 1]) { let w = .5, k; while (w < 1.8 && (k = track.hit(x + s * (w + .4), d, C.y + 1.8)) && Math.abs(k.y - h.y) < .4) w += .4; r = Math.min(r, (w - .7) / 1.1); } }
     for (const o of track.O) { if (o.wet || o.ghost) continue; const q = o.d - C.d; if (q < -1 || q > far + 6) continue; r = Math.min(r, (Math.abs(o.x - track.lineAt(o.d)) - o.r - .75) / 1.3); }
     return clamp(r, 0, 1);
   }
@@ -24,6 +24,7 @@ export class Driver {
       if (CH.lock && this.seen !== CH.lx) { this.seen = CH.lx; this.react = CH.warn > 0 ? .04 : rr(.06, .13); const room = s => Math.abs(z.x + s * lim - CH.lx), lean = Math.sign(C.x + C.vx * .25 - CH.lx) || 1; this.side = room(lean) > 2 ? lean : -lean; this.jump = rr(2.3, 2.7); }
       if (!CH.lock) this.seen = -1; else if ((this.react -= dt) <= 0) { x = clamp(CH.lx + this.side * this.jump, z.x - lim, z.x + lim); urgent = true; } else x = px + C.vx * .2;
     }
+    if (CH.boss?.on) { const g = CH.boss.best(C); if (g !== this.seen) { this.seen = g; this.react = rr(.05, .12); } if ((this.react -= dt) <= 0) { x = g; urgent = Math.abs(g - px) > .3; } else x = px + C.vx * .2; }
     // the hand: a new decision a few times a second, then a smooth push towards it
     const need = clamp(Math.atan2(x - px, ahead) * 1.95, -1, 1);
     if (this.wait <= 0 || (urgent && Math.abs(need - this.goal) > .10)) { const err = need - this.goal; if (Math.abs(err) > .022) this.goal = need + (urgent ? 0 : err * rr(-.10, .16)); this.wait = urgent ? rr(.02, .045) : rr(.06, .13); }

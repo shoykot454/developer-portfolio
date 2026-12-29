@@ -62,6 +62,8 @@ export class Sound {
   smash() { this.noise(1800, .16, .8, 'bandpass', .5); this.noise(500, .2, .9); this.tone(150, 60, .18, .5); for (let i = 0; i < 6; i++) this.knock(.12, .06 + Math.random() * .3); }
   whoosh() { this.noise(700, .5, .28, 'bandpass', .8); this.noise(2600, .6, .12, 'bandpass', .7, .12); this.tone(210, 520, .55, .06, 'sine'); }
   pass() { this.noise(1300, .3, .22, 'bandpass', .9); [784, 1175].forEach((f, i) => this.tone(f, f, .14, .12, 'triangle', .04 + i * .08)); }
+  boss() { [110, 104, 98, 92].forEach((f, i) => { this.tone(f, f * .96, .34, .20, 'sawtooth', i * .30); this.tone(f * 2, f * 1.9, .30, .05, 'square', i * .30); }); this.noise(300, 1.0, .2, 'lowpass', .6); }
+  magnet() { this.tone(90, 340, .5, .14, 'triangle'); this.tone(180, 690, .45, .05, 'sine', .03); this.knock(.5, .02); }
   nudge() { this.noise(900, .07, .3, 'bandpass', 1); this.tone(260, 130, .08, .18); }
   horn(k) {
     if (k === 1) { for (const t of [0, .16]) for (const [f, g] of [[2350, .14], [3720, .07], [5180, .035]]) this.tone(f, f * .995, .5, g, 'sine', t); return; }

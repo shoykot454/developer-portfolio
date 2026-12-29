@@ -7,7 +7,7 @@ export const GROUPS = [
   ['Auto mode', [
     ['auto', 'Let the computer drive', ON, 1]]],
   ['Game', [
-    ['map', 'First map', ['Garden', 'Fair', 'Creek', 'Kitchen', 'Playroom', 'Beach'], 0],
+    ['map', 'First map', ['Garden', 'Fair', 'Creek', 'Kitchen', 'Playroom', 'Beach', 'Dhaka', 'Snow'], 0],
     ['race', 'Racing cars', ON, 0],
     ['words', 'Messages while driving', ON, 0],
     ['honk', 'Horn button', ON, 0]]],
