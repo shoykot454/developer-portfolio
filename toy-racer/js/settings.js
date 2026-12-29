@@ -5,6 +5,8 @@ export const GROUPS = [
     ['wheel', 'Steering wheel', ['Show', 'Hide'], touch ? 0 : 1],
     ['tilt', 'Gyro (tilt the phone)', ON, touch ? 0 : 1],
     ['finger', 'Finger (drag on screen)', ON, 0]]],
+  ['Auto mode', [
+    ['auto', 'Let the computer drive', ON, 1]]],
   ['Steering strength', [
     ['turn', 'Finger and wheel strength', ['Low', 'Medium', 'High'], 1],
     ['gyro', 'Gyro strength', ['Low', 'Medium', 'High'], 1]]],
@@ -17,7 +19,8 @@ export const GROUPS = [
   ['Picture', [
     ['gfx', 'Quality', ['Auto', 'HD', 'Medium', 'Low'], 0],
     ['blur', 'Speed blur', ON, reduced ? 1 : 0],
-    ['shake', 'Screen shake', ON, reduced ? 1 : 0]]]];
+    ['shake', 'Screen shake', ON, reduced ? 1 : 0]]],
+  ...(touch ? [['Feel', [['buzz', 'Vibration', ON, 0]]]] : [])];
 
 export class Settings {
   /** apply(key, value, byPlayer) puts one choice into effect. */

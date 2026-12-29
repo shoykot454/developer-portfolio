@@ -47,7 +47,7 @@ export async function loadTextures(onProgress) {
 
 // ------------------------------------------------------------ materials
 // Shared uniforms: leaf-shaped sunlight ("gobo"), wind and time.
-export const U = { uGobo: { value: null }, uGoboK: { value: 1 }, uTime: { value: 0 }, uMoss: { value: null }, uMir: { value: null }, uMirM: { value: new THREE.Matrix4() }, uMirK: { value: 0 }, uSun: { value: new THREE.Vector3(.5, .8, -.3) } };
+export const U = { uGobo: { value: null }, uGoboK: { value: 1 }, uTime: { value: 0 }, uMoss: { value: null }, uMir: { value: null }, uMirM: { value: new THREE.Matrix4() }, uMirK: { value: 0 }, uMud: { value: 0 }, uSun: { value: new THREE.Vector3(.5, .8, -.3) } };
 
 const LIGHT_CHUNK = THREE.ShaderChunk.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );',
@@ -62,7 +62,7 @@ float dapple(vec3 wp){
   return mix(1., clamp(g*.95+h*.7-.36,0.02,1.)*1.12, uGoboK);
 }`;
 /** Standard material with dappled sunlight; opts.sway bends foliage, opts.flow scrolls water. */
-export function patch(m, { sway = 0, flow = 0, trans = 0, fadeNear = 0, moss = 0, wet = 0, cover = 0, tri = 0, det = 0, dk = .8 } = {}) {
+export function patch(m, { sway = 0, flow = 0, trans = 0, fadeNear = 0, moss = 0, wet = 0, cover = 0, tri = 0, det = 0, dk = .8, mud = 0 } = {}) {
   if (SLIM) det = 0;
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, U);
@@ -111,6 +111,14 @@ float dapple(`)
        vec3 rp = cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition; vec3 wn = normalize(vec3((w1.xy+w2.xy)*normalScale*(.18+.82*smoothstep(30.,3.,vViewPosition.z)) + rings(rp.xz*1.5)*.22*smoothstep(26.,4.,vViewPosition.z), 1.)); normal = normalize(tbn*wn);`);
     if (det) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', `{ vec2 dn = (texture2D(normalMap, dU).xy*2.-1.)*dW*.9; ${tri ? 'normal = normalize((viewMatrix * vec4(normalize((vec4(normal,0.)*viewMatrix).xyz + vec3(dn.x, 0., dn.y)*.7), 0.)).xyz);' : 'normal = normalize(normal + tbn[0]*dn.x + tbn[1]*dn.y);'} }\n#include <lights_physical_fragment>`);
     if (cover) s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'diffuseColor *= texture2D(map, vMapUv, -.5);'); // keep leaf veins sharp
+    // a car that has been through the soil bed carries some of it, thickest low down
+    if (mud) {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLP; uniform float uMud;').replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+       float mudN = texture2D(uGobo, vLP.zy*vec2(.62,.9) + vLP.x*.31).r*.45 + texture2D(uGobo, vLP.zy*3.1 + vLP.x*1.7).r*.35 + texture2D(uGobo, vLP.zx*9. + vLP.y*7.).r*.20;
+       float mudK = smoothstep(.50, .66, mudN*.62 + (1. - smoothstep(.12, .56, vLP.y))*uMud*.52) * min(1., uMud*4.); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.13,.072,.040)*(.55 + mudN), mudK*.94); roughnessFactor = mix(roughnessFactor, .97, mudK);`)
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= 1. - mudK;\n#endif\nmaterial.specularColor *= 1. - .7*mudK;');
+    }
     if (sway) s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uTime;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -121,7 +129,7 @@ float dapple(`)
         #endif
         transformed.x += sin(uTime*1.9+ph)*${sway.toFixed(3)}*uv.y; transformed.z += cos(uTime*1.4+ph)*${(sway * .6).toFixed(3)}*uv.y;`);
   };
-  m.customProgramCacheKey = () => [sway, flow, trans, fadeNear, moss, wet, cover, tri, det, dk].join();
+  m.customProgramCacheKey = () => [sway, flow, trans, fadeNear, moss, wet, cover, tri, det, dk, mud].join();
   return m;
 }
 export const MAT = {};
@@ -153,7 +161,8 @@ export function buildMaterials() {
   MAT.terrawet = S('terracotta', { roughness: .3, normalScale: N(.8), color: 0xc4a99c, side: THREE.DoubleSide });
   MAT.rust = S('rust', { roughness: .35, metalness: .25, normalScale: N(1) });
   MAT.wicker = S('wicker', { roughness: .8, normalScale: N(1.2) });
-  MAT.toad = S('toad', { roughness: .3, normalScale: N(1.4) });
+  MAT.toad = S('toad', { roughness: .42, normalScale: N(.9), vertexColors: true, color: new THREE.Color(1.75, 1.7, 1.6) });
+  MAT.eye = patch(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .06, clearcoat: 1, clearcoatRoughness: .02, envMapIntensity: 1.5 }));
   MAT.herb = S('herb', { roughness: .6, normalScale: N(1) }, { trans: .16 });
   MAT.paving = S('paving', { roughness: .9 });
   MAT.yellow = patch(new THREE.MeshStandardMaterial({ color: 0xffba00, normalMap: TEX.wood_n, normalScale: N(.22), roughness: .3 }));
@@ -170,11 +179,12 @@ export function buildMaterials() {
   MAT.bamboo = patch(new THREE.MeshStandardMaterial({ map: cane(), color: 0xc4c4ae, roughness: .6 }));
   MAT.hand = patch(new THREE.MeshStandardMaterial({ color: 0xc98a66, roughness: .6 })); MAT.sleeve = patch(new THREE.MeshStandardMaterial({ color: 0xa08a62, roughness: .95, normalMap: TEX.wicker_n, normalScale: N(.35) })); MAT.petal = patch(new THREE.MeshStandardMaterial({ color: 0xffc400, roughness: .6, side: THREE.DoubleSide, emissive: 0x5a3a00 }));
   MAT.water = patch(new THREE.MeshStandardMaterial({ color: 0x2a3438, normalMap: TEX.water_n, normalScale: N(.4), roughness: .12, metalness: 0, transparent: true, opacity: .5, envMapIntensity: 2.4 }), { flow: .16 });
-  MAT.puddle = patch(new THREE.MeshStandardMaterial({ color: 0x4a3a2c, normalMap: TEX.water_n, normalScale: N(.2), roughness: .04, transparent: true, opacity: .45, envMapIntensity: 1.1, depthWrite: false }), { flow: .05 });
+  MAT.film = patch(new THREE.MeshStandardMaterial({ color: 0x4a3a2c, normalMap: TEX.water_n, normalScale: N(.2), roughness: .04, transparent: true, opacity: .45, envMapIntensity: 1.1, depthWrite: false }), { flow: .05 });
+  MAT.puddle = patch(new THREE.MeshStandardMaterial({ color: 0x1c1108, vertexColors: true, normalMap: TEX.water_n, normalScale: N(.07), roughness: .05, transparent: true, opacity: .80, envMapIntensity: 1.5, depthWrite: false }), { flow: .05 });
   MAT.drops = new THREE.MeshBasicMaterial({ color: 0xdcebf2, transparent: true, opacity: .55 });
   MAT.gold = new THREE.MeshStandardMaterial({ color: 0xffb52a, metalness: .55, roughness: .25, emissive: 0xa86200, envMapIntensity: 1.5 });
   const leaf = (key, trans, sway, o = {}) => patch(new THREE.MeshStandardMaterial({ map: TEX[key], normalMap: TEX[key + '_n'], normalScale: N(.75), alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide, roughness: .62, ...o }), { trans, sway, fadeNear: 1.6, cover: TEX[key].image.width });
-  MAT.lettuce = leaf('lettuce', .20, .02, { vertexColors: true, color: new THREE.Color(1.22, 1.27, 1.12), roughness: .5, normalScale: N(.35), envMapIntensity: .8, emissive: 0xffffff, emissiveMap: TEX.lettuce, emissiveIntensity: .03 }); MAT.vine = leaf('vine', .26, .05, { roughness: .55 });
+  MAT.lettuce = leaf('lettuce', .13, .02, { vertexColors: true, color: new THREE.Color(1.12, 1.22, 1.0), roughness: .42, normalScale: N(1.1), envMapIntensity: .75 }); MAT.vine = leaf('vine', .26, .05, { roughness: .55 });
   MAT.tomleaf = leaf('tomleaf', .30, .06, { color: 0xe2ecb8 }); MAT.heart = MAT.seedling = leaf('leafs', .27, .05, { roughness: .5, normalScale: N(1) }); MAT.sepal = leaf('leafs', .08, 0, { roughness: .6, color: 0xc4d4b0 }); MAT.dill = leaf('dill', .24, .06);
   MAT.reeds = leaf('reeds', .08, .09, { color: 0xc9c4b4, roughness: .72, normalScale: N(.45) }); MAT.cup = leaf('cup', .12, .07, { roughness: .4, color: 0xffd9a0 }); MAT.clover = leaf('clover', .12, .04, { roughness: .6 });
 }

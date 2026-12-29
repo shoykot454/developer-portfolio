@@ -59,15 +59,15 @@ function weave() { const c = document.createElement('canvas'); c.width = c.heigh
 
 /** Builds one of the cars in the garage (see vehicles.js); the blue buggy is made here. */
 export function buildCar(kind = 'buggy') {
-  const P = o => patch(new THREE.MeshPhysicalMaterial({ envMapIntensity: 1.35, ...o }));
+  const P = (o, mud = 1) => patch(new THREE.MeshPhysicalMaterial({ envMapIntensity: 1.35, ...o }), { mud });
   const pt = kind === 'buggy' ? paint() : [], wv = weave();
   const M = {
     body: P({ map: pt[0] ?? null, bumpMap: pt[1] ?? null, bumpScale: 1.6, roughness: .32, clearcoat: 1, clearcoatRoughness: .07 }),
     red: P({ color: 0xd3101c, roughness: .3, clearcoat: .8 }), chrome: P({ color: 0xe8edf0, metalness: 1, roughness: .16 }),
     white: P({ color: 0xf4f3ec, roughness: .4 }), black: P({ color: 0x0b0b0c, roughness: .55 }), tyre: P({ color: 0x17171a, roughness: .88 }),
     amber: P({ color: 0xff8400, roughness: .2, clearcoat: 1, emissive: 0x9a3c00, envMapIntensity: .7 }), rlamp: P({ color: 0xe01010, roughness: .2, emissive: 0x700000 }),
-    skin: P({ color: 0xe2b48e, roughness: .6 }), vest: P({ color: 0xd0151a, roughness: .8, bumpMap: wv, bumpScale: 1.5 }), shirt: P({ color: 0xefe6d6, roughness: .9, bumpMap: wv, bumpScale: 1.5 }), hair: P({ color: 0x3a2010, roughness: .7 }), strap: P({ color: 0x3b2a1c, roughness: .65 }),
-    teal: P({ color: 0x0f8fd0, roughness: .8, bumpMap: wv, bumpScale: 1.2 }), lime: P({ color: 0x2fc45a, roughness: .8, bumpMap: wv, bumpScale: 1.2 }),
+    skin: P({ color: 0xe2b48e, roughness: .6 }, 0), vest: P({ color: 0xd0151a, roughness: .8, bumpMap: wv, bumpScale: 1.5 }, 0), shirt: P({ color: 0xefe6d6, roughness: .9, bumpMap: wv, bumpScale: 1.5 }, 0), hair: P({ color: 0x3a2010, roughness: .7 }, 0), strap: P({ color: 0x3b2a1c, roughness: .65 }, 0),
+    teal: P({ color: 0x0f8fd0, roughness: .8, bumpMap: wv, bumpScale: 1.2 }, 0), lime: P({ color: 0x2fc45a, roughness: .8, bumpMap: wv, bumpScale: 1.2 }, 0),
   };
   const bucket = new Map(), m4 = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion();
   const add = (list, mat, g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) => {
@@ -199,8 +199,13 @@ export class Particles {
     this.n = n; this.i = 0; this.p = Array.from({ length: n }, () => ({ life: 0 })); this.g = new THREE.BufferGeometry();
     this.g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); this.g.setAttribute('c', new THREE.BufferAttribute(new Float32Array(n * 4), 4)); this.g.setAttribute('s', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
     this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { h: { value: 900 } },
-      vertexShader: 'attribute vec4 c; attribute vec2 s; uniform float h; varying vec4 k; varying float f; void main(){ k=c; f=s.y; vec4 q=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*q; gl_PointSize=s.x*h*projectionMatrix[1][1]*.5/max(.1,-q.z); }',
-      fragmentShader: 'varying vec4 k; varying float f; void main(){ vec2 p=gl_PointCoord*2.-1.; float r=dot(p,p); if(r>1.) discard; float a=mix(smoothstep(1.,.7,r),(1.-r)*(1.-r),f); float l=mix(.65+.5*(-p.y-p.x*.6)*.7,1.,f); gl_FragColor=vec4(k.rgb*l,k.a*a); }' });
+      vertexShader: 'attribute vec4 c; attribute vec2 s; uniform float h; varying vec4 k; varying float f,q; void main(){ k=c; f=s.y; q=fract(float(gl_VertexID)*.618); vec4 p=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; gl_PointSize=s.x*h*projectionMatrix[1][1]*.5/max(.1,-p.z)*(f>1.5?2.6:1.); }',
+      // f: 0 a crumb with a broken outline, 1 a soft puff, 2 a glint of light, between .3 and .9 a drop of water
+      fragmentShader: `varying vec4 k; varying float f,q; void main(){ vec2 p=gl_PointCoord*2.-1.; float r=dot(p,p); if(r>1.) discard;
+        if(f>1.5){ float a=q*3.; p=mat2(cos(a),-sin(a),sin(a),cos(a))*p; float g=max(0.,1.-abs(p.x))*max(0.,1.-abs(p.y)); g=pow(g,7.)+.55*pow(max(0.,1.-abs(p.x)*9.)*(1.-r),2.)+.55*pow(max(0.,1.-abs(p.y)*9.)*(1.-r),2.); gl_FragColor=vec4(k.rgb*1.5+.35,min(1.,g*1.5)*k.a); return; }
+        if(f<.25){ float a=atan(p.y,p.x)+q*40.; float e=.62+.16*sin(a*2.+q*9.)+.10*sin(a*3.+q*31.)+.06*sin(a*7.+q*17.); float d=sqrt(r)/e; if(d>1.) discard; vec2 n=p/e+.35*vec2(sin(a*3.),cos(a*4.)); float l=.55+.65*clamp(-n.y*.8-n.x*.5+.25,0.,1.); gl_FragColor=vec4(k.rgb*l*(.7+.6*q),k.a*smoothstep(1.,.86,d)); return; }
+        if(f<.9){ float e=smoothstep(.25,.95,r), hi=smoothstep(.16,.04,dot(p-vec2(-.32,-.38),p-vec2(-.32,-.38))); gl_FragColor=vec4(k.rgb*(.55+.55*max(0.,p.y))+hi,(.16+.50*e*(.45+.55*max(0.,p.y+.3))+hi*.9)*smoothstep(1.,.86,r)*min(1.,k.a*1.25)); return; }
+        float a=mix(smoothstep(1.,.7,r),(1.-r)*(1.-r),f), l=mix(.65+.5*(-p.y-p.x*.6)*.7,1.,f); gl_FragColor=vec4(k.rgb*l,k.a*a); }` });
     this.o = new THREE.Points(this.g, this.m); this.o.frustumCulled = false; this.o.renderOrder = 4; scene.add(this.o);
   }
   emit(x, y, z, vx, vy, vz, size, life, col, a = 1, soft = 0, grav = 14, grow = 0) { const p = this.p[this.i = (this.i + 1) % this.n]; Object.assign(p, { x, y, z, vx, vy, vz, size, life, max: life, col, a, soft, grav, grow }); }

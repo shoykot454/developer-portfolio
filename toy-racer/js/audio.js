@@ -55,6 +55,9 @@ export class Sound {
   bell() { for (const t of [0, .16]) { this.tone(2100, 2080, .32, .07, 'sine', t); this.tone(3170, 3150, .22, .04, 'sine', t); } }
   buy() { [659, 784, 988, 1319].forEach((f, i) => this.tone(f, f, .22, .14, 'triangle', i * .08)); }
   dodge() { this.noise(2400, .22, .22, 'bandpass', 1); this.tone(660, 1320, .16, .1, 'triangle', .05); }
+  prize() { [784, 1175, 1568].forEach((f, i) => { this.tone(f, f, .18, .12, 'triangle', i * .06); this.tone(f * 2, f * 2, .25, .03, 'sine', i * .06); }); this.noise(5200, .10, .10, 'highpass', .6); }
+  pop() { this.tone(520, 1500, .10, .22, 'sine'); this.noise(2600, .16, .35, 'bandpass', .7, .02); this.tone(900, 300, .25, .08, 'triangle', .06); }
+  close() { this.noise(900, .10, .16, 'bandpass', 1.2); this.noise(1700, .22, .24, 'bandpass', 1.1, .05); this.tone(1320, 1760, .10, .07, 'triangle', .12); }
   strike(k) { this.noise(k === 'vacuum' ? 500 : 420, .22, .75); this.tone(k === 'hen' ? 300 : 170, 55, .2, .5); }
   /** Voices of the chasers: loud on arrival, short when aiming. */
   voice(k, loud) {
