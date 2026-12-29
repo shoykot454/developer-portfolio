@@ -22,7 +22,7 @@ export function capsule(kind) {
 export function spot(track, m) {
   for (let i = 0; i < 24; i++) {
     const d = m.d0 + 7 + Math.random() * (m.d1 - m.d0 - 14), x = track.lineAt(d) + (Math.random() - .5) * .8, h = track.hit(x, d); if (m.d1 - m.d0 < 20 || !h || h.y > m.y0 + 1.5) continue;
-    if ([-2, 2].some(q => { const k = track.hit(x, d + q); return !k || Math.abs(k.y - h.y) > .25; }) || track.O.some(o => !o.wet && Math.abs(o.d - d) < 4 + o.r && Math.abs(o.x - x) < o.r + 1.2) || track.coins.some(c => Math.hypot(c.x - x, c.d - d) < 1.3)) continue;
+    if ([-2, 2].some(q => { const k = track.hit(x, d + q); return !k || Math.abs(k.y - h.y) > .25; }) || track.O.some(o => !o.wet && Math.abs(o.d - d) < 4 + o.r && Math.abs(o.x - x) < o.r + 1.2) || track.racks.some(r => d > r.d - 2.5 && d < r.d + 4) || track.pads.some(q => d > q.d0 - 3 && d < q.d + q.l) || track.coins.some(c => Math.hypot(c.x - x, c.d - d) < 1.3)) continue;
     return { x, d, y: h.y + .62 };
   }
 }
@@ -34,7 +34,7 @@ export function bubble() {
 }
 
 // ------------------------------------------------------------ goals: one at a time, each a little harder than the last
-const GOALS = [['stars', n => `Collect ${n} stars in one run`, 25], ['caps', n => `Pick up ${n} capsules in one run`, 2], ['dist', n => `Drive ${n} m in one run`, 500], ['close', n => `Pass ${n} things closely in one run`, 4], ['clean', n => `Drive ${n} m without a crash`, 400], ['dodge', n => `Dodge ${n} strikes in one run`, 3]];
+const GOALS = [['stars', n => `Collect ${n} stars in one run`, 25], ['caps', n => `Pick up ${n} capsules in one run`, 2], ['dist', n => `Drive ${n} m in one run`, 500], ['close', n => `Pass ${n} things closely in one run`, 4], ['clean', n => `Drive ${n} m without a crash`, 400], ['dodge', n => `Dodge ${n} strikes in one run`, 3], ['pins', n => `Knock down ${n} bowling pins in one run`, 25], ['land', n => `Land ${n} jumps in one run`, 4]];
 export function goal(i) { const [key, text, base] = GOALS[i % GOALS.length], lv = Math.floor(i / GOALS.length), v = base * (1 + lv * .6), n = base >= 100 ? Math.round(v / 50) * 50 : Math.ceil(v); return { key, n, text: text(n), pay: 15 + lv * 10 }; }
 
 // ------------------------------------------------------------ life in the air

@@ -28,7 +28,7 @@ const CH = { on: false, mode: '', t: 0, gap: 20, x: 0, lx: 0, lock: 0, aim: 0, h
 let tilt, startGame;
 // what the player holds: a shield (0 or 1), and seconds left of the magnet and of double stars
 const P = { shield: 0, magnet: 0, double: 0, turbo: 0 }, driver = new Driver();
-const RUN = () => ({ stars: 0, caps: 0, close: 0, dodge: 0, dist: 0, clean: 0, from: 0 }); let run = RUN(), aim = goal(store.get('goal')), near = 0;
+const RUN = () => ({ stars: 0, caps: 0, close: 0, dodge: 0, pins: 0, land: 0, dist: 0, clean: 0, from: 0 }); let run = RUN(), aim = goal(store.get('goal')), near = 0;
 const buzz = p => { if (fxOn.buzz && isTouch && G.mode !== 'title') try { navigator.vibrate?.(p); } catch { } };
 // to: where across the road the finger wants the car, or null when no finger steers
 const inp = { dx: 0, key: 0, touch: null, gain: 1.35, to: null, left: 0, moved: 0 };
@@ -74,9 +74,9 @@ function step(dt, steer, to = null) {
   const g = track.hit(C.x, C.d, C.y + .42), gy = g ? g.y : -99;
   if (!C.air) {
     const sl = clamp((gy - C.g0) / dt, -9, 9);
-    if (gy < C.y - .1 || (gy < C.y - .012 && C.vy > .9)) { C.air = true; C.airT = 0; if (C.vy > 1.2) ev.push('jump'); } else { C.vy = damp(C.vy, sl, 40, dt); if (gy - C.g0 > .06) { C.vy = 0; C.sqv -= 1.5; } C.y = gy; C.kind = g.s.kind; }
+    if (gy < C.y - .1 || (gy < C.y - .012 && C.vy > .9)) { C.air = true; C.airT = 0; if (C.vy > 1.2) ev.push('jump'); } else { C.vy = damp(C.vy, sl, 40, dt); if (gy - C.g0 > .06 && C.vy < 3) { C.vy = 0; C.sqv -= 1.5; } C.y = gy; C.kind = g.s.kind; }
   }
-  if (C.air) { C.airT += dt; C.vy -= GRAV * dt; C.y += C.vy * dt; if (gy > -90 && C.y <= gy && C.vy <= 1) { const im = clamp(-C.vy / 9, 0, 1); C.y = gy; C.air = false; C.kind = g.s.kind; C.sqv -= im * 5; if (C.airT > .12) ev.push(['land', im]); C.vy = 0; } }
+  if (C.air) { C.airT += dt; C.vy -= GRAV * dt; C.y += C.vy * dt; if (gy > -90 && C.y <= gy && C.vy <= 1) { const im = clamp(-C.vy / 9, 0, 1); C.y = gy; C.air = false; C.kind = g.s.kind; C.sqv -= im * 5; if (C.airT > .12) ev.push(['land', im, C.airT]); C.vy = 0; } }
   C.g0 = gy;
   if (gateHold(track, C)) ev.push('rail');
   if (track.wall(C.x, C.d + .6, C.y)) ev.push(['crash', 'front']);
@@ -94,7 +94,7 @@ function step(dt, steer, to = null) {
   for (const c of track.coins) if (!c.got && Math.abs(c.d - C.d) < .9 && Math.abs(c.x - C.x) < .95 * mag && Math.abs(c.y - C.y - .5) < 1.1) { c.got = 1; ev.push(['coin', c]); }
   if (P.magnet > 0) for (const c of track.coins) { const q = c.d - C.d, w = c.x - C.x; if (c.got || q > 8 || q < -1 || Math.abs(w) > 4.5) continue; const k = Math.min(1, dt * 9 * (1 - q / 9)); c.x -= w * k; c.d -= q * k * .5; c.y += (C.y + .5 - c.y) * k; c.pull = 1; }
   for (const c of track.caps) if (!c.got && Math.abs(c.d - C.d) < 1 && Math.abs(c.x - C.x) < 1.05 && Math.abs(c.y - C.y - .5) < 1.2) { c.got = 1; ev.push(['prize', c]); }
-  track.extend(C.d); return ev;
+  for (const r of track.racks) r.step(dt, C, ev, turbo); track.extend(C.d); return ev;
 }
 
 // ------------------------------------------------------------ worlds and flow
@@ -176,12 +176,26 @@ function tumble(o, r, dt, damp1) {
 // ------------------------------------------------------------ visuals
 let camSnap = true; const cam = { x: 0, y: 0, roll: 0, shake: 0, dark: 0 };
 function spray(n, col, size, up) { for (let i = 0; i < n; i++) fx.emit(C.x + rr(-.5, .5), C.y + .1, -C.d + rr(-.2, .6), rr(-2.4, 2.4), rr(.6, up), -C.v * .45 + rr(-1, 2), rr(size * .3, size), rr(.3, .7), col, .75, .5, 13); }
+let pinT = 0, pinB = 0;
+/** The pins have come to rest: count them. Turbo doubles the prize. */
+function bowled(r) {
+  if (G.mode !== 'play') return; const k = r.turbo ? 2 : 1, all = r.down === r.p.length, n = (all ? 8 : Math.floor(r.down / 3)) * k; if (n) earn(n);
+  if (!all) { say2(`${r.down} pin${r.down > 1 ? 's' : ''}!${n ? ' +' + n : ''}`); if (n) snd.coin(3); return; }
+  banner(`${r.turbo ? 'Turbo strike' : 'Strike'}! +${n}`); snd.strikeAll(); buzz([40, 40, 40, 40, 90]); confetti(46);
+}
+/** Back on the ground after a jump. A ramp with a target pays more, most of all for a hit. */
+function landed(t) {
+  if (G.mode !== 'play' || t < .42) return; run.land++; const q = track.pads.find(q => !q.got && C.d > q.d0 && C.d < q.d1), k = C.boost > .5 ? 2 : 1; if (!q) { earn(1); say2('Safe landing! +1'); return; }
+  q.got = 1; const hit = Math.abs(C.x - q.x) < q.r && Math.abs(C.d - q.d) < q.l, n = (hit ? 6 : 3) * k; earn(n); if (hit) { banner(`Perfect landing! +${n}`); snd.strikeAll(); confetti(26); } else { say2(`${k > 1 ? 'Turbo jump' : 'Safe landing'}! +${n}`); snd.coin(4); }
+}
+const PAPER = [[.9, .12, .12], [1, .72, .08], [.12, .45, .95], [.15, .7, .3], [.95, .95, .92], [.62, .25, .85]];
+function confetti(n) { for (let i = 0; i < n; i++) fx.emit(C.x + rr(-1.6, 1.6), C.y + rr(.4, 1.6), -C.d - rr(.5, 3.5), rr(-2.4, 2.4), rr(2.5, 6), -C.v * rr(.75, 1.05), rr(.05, .10), rr(.8, 1.5), PAPER[i % 6], 1, 0, 6); }
 function handle(ev) {
   for (const e of ev) { const [k, a] = Array.isArray(e) ? e : [e];
     if (k === 'coin') { a.m.visible = false; if (G.mode === 'play') { const n = P.double > 0 ? 2 : 1; run.stars += n; earn(n); snd.coin(C.combo++); } for (let i = 0; i < 7; i++) fx.emit(a.x, a.y, -a.d, rr(-2, 2), rr(0, 3), -C.v * .7 + rr(-2, 2), rr(.05, .12), .45, [1, .8, .25], 1, 2, 3); }
     else if (k === 'prize') { a.m.visible = false; const p = PRIZES[a.kind]; for (let i = 0; i < 18; i++) fx.emit(a.x, a.y, -a.d, rr(-2.6, 2.6), rr(.5, 4), -C.v * .7 + rr(-2, 2), rr(.06, .14), rr(.35, .7), [1, .93, .7], 1, 2, 4); if (G.mode === 'play' && a.kind === 'turbo') { say2(P.turbo > 0 ? 'Turbo again!' : 'Turbo!'); P.turbo = Math.min(8, P.turbo + p.time); snd.turbo(); buzz([20, 30, 50]); } else if (G.mode === 'play') { run.caps++; if (p.time) P[a.kind] = p.time; else P.shield = 1; snd.prize(); buzz(25); banner(p.name + ': ' + p.note); } }
     else if (k === 'close') { if (G.mode === 'play' && G.t > near) { near = G.t + .8; run.close++; earn(1); snd.close(); buzz(12); say2('Close! +1'); } }
-    else if (k === 'land') { snd.land(a); if (a > .45) buzz(18); cam.shake = Math.max(cam.shake, a * .16); dust(8); } else if (k === 'jump') snd.jump(); else if (k === 'leaf') { snd.leaf(); for (let i = 0; i < 9; i++) fx.emit(C.x + rr(-.5, .5), C.y + .4, -C.d - .4, rr(-2, 2), rr(1, 3.5), -C.v * .5, rr(.05, .13), .7, [.3, .62, .1], 1, 0, 7); }
+    else if (k === 'land') { snd.land(a); if (a > .45) buzz(18); cam.shake = Math.max(cam.shake, a * .16); dust(8); landed(e[2]); } else if (k === 'pin') { if (G.t - pinT > .028) { pinT = G.t; snd.pin(rr(.6, 1)); } run.pins++; if (G.t - pinB > .3) { pinB = G.t; buzz(35); } cam.shake = Math.max(cam.shake, .05); } else if (k === 'pins') bowled(a); else if (k === 'jump') snd.jump(); else if (k === 'leaf') { snd.leaf(); for (let i = 0; i < 9; i++) fx.emit(C.x + rr(-.5, .5), C.y + .4, -C.d - .4, rr(-2, 2), rr(1, 3.5), -C.v * .5, rr(.05, .13), .7, [.3, .62, .1], 1, 0, 7); }
     else if (k === 'chase') { CH.wait = .7; snd.voice(CHASERS[CH.kind].id, 1); if (G.mode === 'play') banner(CHASERS[CH.kind].name + ' is coming! Dodge the red circle'); }
     else if (k === 'aim') snd.voice(CHASERS[CH.kind].id, 0);
     else if (k === 'dodge') { snd.strike(CHASERS[CH.kind].id); snd.dodge(); cam.shake = .14; thump(); if (G.mode === 'play') { run.dodge++; earn(2); banner('Dodged! +2'); } }
@@ -248,6 +262,7 @@ function visual(dt) {
     tumble(wreck, car.hc - .05, dt, .6); tumble(doll, .12, dt, .62); car.root.position.copy(wreck.p).sub(tmp.set(0, car.hc, 0).applyQuaternion(wreck.q)); car.root.quaternion.copy(wreck.q); car.driver.position.copy(doll.p).sub(tmp.set(0, .18, 0).applyQuaternion(doll.q)); car.driver.quaternion.copy(doll.q); const fl = Math.min(1, doll.w.length() / 5); car.limbs.forEach((l, i) => l.rotation.set(Math.sin(G.mt * 17 + i * 2) * 1.6 * fl + (i % 2 ? .5 : 2), 0, (i > 1 ? 1 : -1) * (.5 + Math.cos(G.mt * 13 + i) * .7 * fl))); for (const w of car.wheels) w.spin.rotation.x -= 14 * Math.exp(-G.mt * 1.2) * dt;
     if (G.why !== 'splash' && rnd() < dt * 9) fx.emit(wreck.p.x, wreck.p.y + .2, wreck.p.z + rr(-.3, .3), rr(-.2, .2), rr(.7, 1.2), 0, .22, 1.3, [.55, .55, .56], .3, 1, -.4, .7);
   }
+  for (const r of track.racks) r.draw();
   for (const c of track.caps) { const a = c.d - C.d; c.m.visible = !c.got && a > -1 && a < (QUALITY.tier ? 45 : 80); if (c.m.visible) { if (c.kind === 'turbo') c.m.children[0].rotation.y = Math.sin(G.t * 2.6 + c.d) * .75; else c.m.rotation.y = G.t * 1.8 + c.d; c.m.position.y = c.y + Math.sin(G.t * 2.4 + c.d) * .07; } }
   { const wet = { water: 1, wet: .6 }[C.kind] ?? 0, m = U.uMud, dirt = C.kind === 'soil' ? .16 : C.kind === 'mud' ? .30 : C.wetT > 0 && C.pool?.mud ? .8 : 0; if (playing && !C.air) m.value = clamp(m.value + dt * (dirt ? dirt : wet ? -wet * .5 : C.wetT > 0 ? -.6 : -.012), 0, 1); }
   { const k = playing ? C.boost : 0; fire.burn(k, G.t); snd.boost = G.mode === 'play' ? k : 0; const f = (s.w < s.h ? 70 : 50) + 9 * smooth(k); if (Math.abs(s.cam.fov - f) > .02) { s.cam.fov = f; s.cam.updateProjectionMatrix(); } if (k > .3 && rnd() < dt * 34) { const q = rnd() < .5 ? -1 : 1; fx.emit(C.x + q * .15, C.y + .24, -C.d + 1.3, rr(-.7, .7), rr(0, 1.3), -C.v * .45, rr(.04, .09), rr(.15, .35), [.45, .75, 1], 1, 2, 3); } }
@@ -292,12 +307,12 @@ function tick(dt) {
     if (G.mode !== 'finish') { ahead(); if (C.d > track.end) cross(); }
   }
   if (G.mode === 'garage') { garageView(dt); return; }
-  if (G.mode === 'crash') { if (G.mt > 1.5) stage.fade = Math.max(0, 1 - (G.mt - 1.5) / .3); if (G.mt > 1.85) { if (G.lives > 0) { mountDriver(); place(C.cp0); camSnap = true; go('play'); } else { gameOver(); stage.fade = .9; } } }
+  if (G.mode === 'crash') { for (const r of track.racks) r.step(dt, null); if (G.mt > 1.5) stage.fade = Math.max(0, 1 - (G.mt - 1.5) / .3); if (G.mt > 1.85) { if (G.lives > 0) { mountDriver(); place(C.cp0); camSnap = true; go('play'); } else { gameOver(); stage.fade = .9; } } }
   // the last piece of track reached becomes the checkpoint
   if (G.mode !== 'crash') { const m = track.mods.filter(m => m.start.d <= C.d - 1).pop(); if (m) C.cp0 = C.cp = m.start; else C.cp0 ??= { x: 0, d: 0, y: 0 }; if (C.cp0.d < 0) C.cp0 = C.cp = { x: 0, d: 0, y: 0 }; }
   if (G.mode !== 'over' && G.mode !== 'pause') visual(dt);
 }
-const total = () => track.end < 1e9 ? (G.len = track.end) : Math.max(C.d + 200, G.visit ? 520 : 860);
+const total = () => track.end < 1e9 ? (G.len = track.end) : Math.max(C.d + 200, G.visit ? 580 : 990);
 let was = '';
 // Phones with fast screens are held near 60 frames a second: more only makes them hot, and hot phones slow down.
 function frame(now) { requestAnimationFrame(frame); if (window.__manual) return; const raw = now - last; if (isTouch && raw < 9.5) return; last = now; const dt = clamp(raw / 1000, .001, .05); if (document.hidden) return; tick(dt); stage.render(); if (G.mode === 'play' && was === 'play') stage.adapt(raw); was = G.mode; }
@@ -370,7 +385,7 @@ async function boot() {
     for (const [i, c] of CHASERS.entries()) { await rest(); beasts[i] = c.make(); stage.scene.add(beasts[i].root); stage.touch(beasts[i].root); beasts[i].root.visible = false; }
     { const o = bolt(); stage.scene.add(o); fire.visible = true; stage.touch(o); stage.touch(car.root); fire.visible = false; stage.scene.remove(o); }
     load(0, 0); titleText(); stage.fade = 0; go('title'); $('load').classList.remove('on');
-    Object.assign(window, { __g: { inp, slide, P, driver, air, U, MAT, CH, CARS, useCar, garage, garageMove, garageGo, garageBack, visual, G, C, stage, get track() { return track; }, get next() { return next; }, cross, coat, trail, fx, worlds, tick, load, newGame, step, bot, go, crash, WORLDS, place, setWorld, handle } }); requestAnimationFrame(frame);
+    Object.assign(window, { __g: { bowled, landed, run: () => run, inp, slide, P, driver, air, U, MAT, CH, CARS, useCar, garage, garageMove, garageGo, garageBack, visual, G, C, stage, get track() { return track; }, get next() { return next; }, cross, coat, trail, fx, worlds, tick, load, newGame, step, bot, go, crash, WORLDS, place, setWorld, handle } }); requestAnimationFrame(frame);
   } catch (e) { console.error(e); $('lt').textContent = '3D graphics (WebGL) couldn’t start on this device. Try another browser.'; }
 }
 boot();

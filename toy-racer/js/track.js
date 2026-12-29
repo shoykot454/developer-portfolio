@@ -4,13 +4,14 @@ import { G, plank, beam, soil, pipe, slab, mtx, inst, tint, bigTomato, mergeGeom
 import { makeToad, hop } from './toad.js';
 import { gate, HALF } from './gate.js';
 import { W3 } from './playroom.js';
+import { lane, kicker } from './stunts.js';
 const PI = Math.PI;
 export const GRAV = 23;
 export const speedAt = (d, round) => Math.min(22, 13.2 + (round ? 1.2 : 0) + d * .0062 + round * 1.1);
 
 export class Track {
   constructor(scene) { this.scene = scene; this.clear(); }
-  clear() { this.mods?.forEach(m => this.drop(m)); this.mods = []; this.S = []; this.O = []; this.coins = []; this.caps = []; this.line = []; this.zones = []; this.gates = []; this.chase = null; this.end = Infinity; }
+  clear() { this.mods?.forEach(m => this.drop(m)); this.mods = []; this.S = []; this.O = []; this.coins = []; this.caps = []; this.line = []; this.zones = []; this.gates = []; this.racks = []; this.pads = []; this.chase = null; this.end = Infinity; }
   drop(m) { this.scene.remove(m.g); m.g.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.geometry && !o.geometry.userData.keep && !Object.values(G).flat().includes(o.geometry)) o.geometry.dispose(); }); }
   /** `join`: the course begins inside the tunnel that the last one ended in. */
   begin(world, round, list, join) { this.clear(); this.world = world; this.round = round; this.list = join ? [gateIn, ...list] : list; this.k = 0; this.cur = { d: join ? -HALF : -8, x: 0, y: 0 }; }
@@ -195,14 +196,15 @@ export function extraMaterials(patch, TEX) {
 function gateOut(b) { const mid = b.d + HALF; gate(b, mid, true); b.L([mid + 40, b.x]); b.t.end = mid; b.t.endAt = { x: b.x, y: b.y }; b.d = mid + HALF; }
 function gateIn(b) { gate(b, 0, false); b.L([-HALF, 0], [HALF, 0]); b.d = HALF; }
 W3.finish = b => { const x = b.x, D = b.d; b.deck({ len: 34, hw: 3, n: 3, mat: 'wood2' }); b.L([D, x]); b.coins(6, D + 6, D + 26, x); b.d += 34; gateOut(b); };
+for (const [W, m] of [[W1, 'wood2'], [W2, 'woodwet'], [W3, 'wood']]) { W.pins = b => lane(b, m); W.kick = b => kicker(b, m); }
 const chaseDry = b => chase(b, 'wood'), chaseWet = b => chase(b, 'woodwet');
 const rest = W => Object.entries(W).filter(([k]) => !['start', 'finish'].includes(k)).map(e => e[1]);
 export const WORLDS = [
-  { first: [W1.start, W1.tomatoes, W1.ramp, W1.soil, W1.tunnel, W1.carrots, W1.gap, W1.hanging, W1.bean, W1.pots], pool: rest(W1), start: W1.start, finish: W1.finish, chase: chaseDry, names: { ...W1, chase: chaseDry } },
-  { first: [W2.start, W2.mound, W2.culvert, W2.mud, W2.barrel, W2.stream, W2.bridge, W2.tables, W2.stones], pool: rest(W2), start: W2.start, finish: W2.finish, chase: chaseWet, names: { ...W2, chase: chaseWet } },
-  { first: [W3.start, W3.blocks, W3.ruler, W3.dominoes, W3.books, W3.paint, W3.train, W3.pencils, W3.balls], pool: rest(W3), start: W3.start, finish: W3.finish, chase: chaseDry, names: { ...W3, chase: chaseDry } }];
+  { first: [W1.start, W1.tomatoes, W1.pins, W1.ramp, W1.soil, W1.tunnel, W1.kick, W1.carrots, W1.gap, W1.hanging, W1.bean, W1.pots], pool: rest(W1), start: W1.start, finish: W1.finish, chase: chaseDry, names: { ...W1, chase: chaseDry } },
+  { first: [W2.start, W2.mound, W2.culvert, W2.kick, W2.mud, W2.barrel, W2.pins, W2.stream, W2.bridge, W2.tables, W2.stones], pool: rest(W2), start: W2.start, finish: W2.finish, chase: chaseWet, names: { ...W2, chase: chaseWet } },
+  { first: [W3.start, W3.blocks, W3.ruler, W3.pins, W3.dominoes, W3.books, W3.kick, W3.paint, W3.train, W3.pencils, W3.balls], pool: rest(W3), start: W3.start, finish: W3.finish, chase: chaseDry, names: { ...W3, chase: chaseDry } }];
 /** The road of a visit. Later visits are shorter, in a new order, and leave out what the last visit to that world ended on. */
 export function course(w, visit) {
   const W = WORLDS[w]; if (!visit) { W.used = W.first.slice(-2); return [...W.first, W.chase, W.finish]; } const p = W.pool.filter(f => !W.used?.includes(f)); for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
-  const fresh = visit === 1 ? p.sort((a, b) => W.first.includes(a) - W.first.includes(b)) : p, q = fresh.slice(0, 7); W.used = q.slice(-3); return [W.start, ...q, ...(visit % 2 ? [] : [W.chase]), W.finish];
+  const fresh = visit === 1 ? p.sort((a, b) => W.first.includes(a) - W.first.includes(b)) : p, q = fresh.filter(f => f !== W.names.pins && f !== W.names.kick).slice(0, 6); W.used = q.slice(-3); q.splice(1 + Math.floor(rnd() * 2), 0, W.names.pins); q.splice(4 + Math.floor(rnd() * 3), 0, W.names.kick); return [W.start, ...q, ...(visit % 2 ? [] : [W.chase]), W.finish];
 }
