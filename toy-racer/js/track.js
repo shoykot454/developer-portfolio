@@ -19,7 +19,7 @@ export const speedAt = (d, round) => Math.min(22, 13.2 + (round ? 1.2 : 0) + d *
 
 export class Track {
   constructor(scene) { this.scene = scene; this.clear(); }
-  clear() { this.mods?.forEach(m => this.drop(m)); this.mods = []; this.S = []; this.O = []; this.coins = []; this.caps = []; this.line = []; this.zones = []; this.gates = []; this.racks = []; this.pads = []; this.loops = []; this.rides = []; this.lives = []; this.chase = this.boss = null; this.end = Infinity; }
+  clear() { this.keep = 1e9; this.mods?.forEach(m => this.drop(m)); this.mods = []; this.S = []; this.O = []; this.coins = []; this.caps = []; this.line = []; this.zones = []; this.gates = []; this.racks = []; this.pads = []; this.loops = []; this.rides = []; this.lives = []; this.chase = this.boss = null; this.end = Infinity; }
   drop(m) { this.scene.remove(m.g); m.g.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.geometry && !o.geometry.userData.keep && !Object.values(G).flat().includes(o.geometry)) o.geometry.dispose(); }); }
   /** `join`: the course begins inside the tunnel that the last one ended in. */
   begin(world, round, list, join) { this.clear(); this.world = world; this.round = round; this.list = join ? [gateIn, ...list] : list; this.k = 0; this.cur = { d: join ? -HALF : -8, x: 0, y: 0 }; }
@@ -35,6 +35,7 @@ export class Track {
     if (all) for (const m of this.mods) m.work(true); else for (const m of this.mods) { const close = m.d0 < d + 65; if (close && !m.shown) { m.work(true); m.shown = true; for (const o of m.g.children) o.visible = true; } if (m.work(false, close ? null : this.show)) break; }
     const R = [58, 36, 24][QUALITY.tier]; for (const m of this.mods) for (const n of m.nearby) n.w.visible = n.d0 < d + R * n.k && n.d1 > d - 9;
     while (this.mods.length && this.mods[0].d1 < d - 60) { const m = this.mods.shift(); this.drop(m); }
+    d = Math.min(d, this.keep + 8); // the road behind stays as far back as the car would be put after a crash
     if (this.S.length && this.S[0].d1 < d - 30) this.S = this.S.filter(s => s.d1 > d - 25); if (this.O.length && this.O[0].d < d - 30) this.O = this.O.filter(o => o.d > d - 25);
     if (this.lives.length && this.lives[0].d1 < d - 40) this.lives.shift();
     while (this.line.length > 2 && this.line[1][0] < d - 20) this.line.shift();

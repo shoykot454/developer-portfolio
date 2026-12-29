@@ -25,6 +25,7 @@ import { Boss } from './boss.js';
 import { Album, nook, ALL, STICKERS } from './album.js';
 import { Ghost } from './ghost.js';
 import { Photo, save } from './photo.js';
+import { Ads } from './ads.js';
 import { Rivals } from './rivals.js';
 import { Later, capture } from './warm.js';
 import { Replay } from './replay.js';
@@ -43,7 +44,7 @@ const C = { x: 0, d: 0, y: 0, vy: 0, h: 0, vx: 0, v: 0, air: false, airT: 0, kin
 const CH = { on: false, mode: '', t: 0, gap: 20, x: 0, lx: 0, lock: 0, aim: 0, hit: 0, warn: 0, n: 0, kind: 0, auto: 0, f: 0, spin: 0 };
 let tilt, startGame;
 // what the player holds: a shield (0 or 1), and seconds left of the magnet and of double stars
-const P = { shield: 0, magnet: 0, double: 0, turbo: 0, giant: 0 }, driver = new Driver(), replay = new Replay(), daily = new Daily(store); const album = new Album(store); let ghost, photo; if (album.count === ALL) G.own |= 1 << CARS.findIndex(c => c.album); let rivals, boss, races = true, wear = chosen(store), glow = [.45, .75, 1];
+const P = { shield: 0, magnet: 0, double: 0, turbo: 0, giant: 0 }, driver = new Driver(), replay = new Replay(), daily = new Daily(store); const ads = new Ads(), album = new Album(store); let ghost, photo; if (album.count === ALL) G.own |= 1 << CARS.findIndex(c => c.album); let rivals, boss, races = true, wear = chosen(store), glow = [.45, .75, 1];
 // the combo: good things done one after another multiply every star that follows
 const M = { p: 0, t: 0, k: 1 }, NEED = [0, 10, 24, 44];
 function link(n) { if (G.mode !== 'play') return; M.p += n; M.t = 4; const k = NEED.filter(v => M.p >= v).length; if (k > M.k) { M.k = k; snd.combo(k); const e = $('p-combo'); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); } }
@@ -153,6 +154,8 @@ function light(g, low) {
   u.expo.value = lerp(L.expo, MID.expo, g); u.sat.value = lerp(L.sat, MID.sat, g); u.tint.value.set(...L.tint.map((v, i) => lerp(v, MID.tint[i], g)));
 }
 const fresh = () => { const t = new Track(stage.scene); t.show = o => stage.warm(o); t.built = (m, k) => { prize(m, k, t); hide(m, k, t); }; return t; };
+/** Back to the start of the road piece. The surroundings only ever move forward, so they are laid out again. */
+function again() { place(C.cp0); W.reset(); W.update(C.d); }
 function load(world, visit = 0, look = visit % LOOKS) { G.stage = visit * NW + (ORDER.indexOf(world) - (G.first || 0) + NW) % NW; G.round = stageOf(G.stage).round; G.visit = visit; next?.clear(); next = null; setWorld(world, look); W.reset(); track.start(world, G.round, course(world, visit)); place({ x: 0, d: 0, y: 0 }); mountDriver(); reflect(look); camSnap = true; }
 function reflect(look) { // capture this world's own light once and use it for reflections and fill light
   const s = stage; if (!W.shots[look]) { W.update(0); const v = car.root.visible; car.root.visible = false; s.scene.environment = W.env; light(0, 0); W.shots[look] = s.capture(new V3(0, W.light.eye ?? 2, -10)); car.root.visible = v; } s.scene.environment = W.shots[look];
@@ -194,7 +197,7 @@ function cross() {
   C.d -= dd; C.x += dx; C.y += dy; C.g0 += dy; if (inp.to !== null) inp.to += dx; cam.x += dx; cam.y += dy; cam.d -= dd; trail.shift(dx, dy, dd); fx.shift(dx, dy, dd); chaseOff(); CH.x = C.x; C.cp0 = C.cp = { x: 0, d: 0, y: 0 }; setWorld(q.world, q.look); W.reset(); W.update(C.d); reflect(q.look);
   if (G.mode === 'play') { snd.win(); banner(W.now.name); earn(5); }
 }
-function newGame() { snd.init(); first(); makeWorld(stageOf(1).world); G.max = 3 + (perk('lives') || 0); G.lives = G.max; G.stars = 0; G.base = 0; run = RUN(); G.aided = false; Object.assign(P, { shield: 0, magnet: 0, double: 0, turbo: 0, giant: 0 }); comboOff(); C.big = 0; replay.clear(); ghost.begin(); daily.begin(); rivals.off(); G.raced = -1; U.uMud.value = 0; load(first(), 0); go('play'); banner(W.now.name); hud(); }
+function newGame() { snd.init(); first(); makeWorld(stageOf(1).world); G.max = 3 + (perk('lives') || 0); G.lives = G.max; G.stars = 0; G.base = 0; run = RUN(); G.aided = false; G.more = 0; G.paid = 0; Object.assign(P, { shield: 0, magnet: 0, double: 0, turbo: 0, giant: 0 }); comboOff(); C.big = 0; replay.clear(); ghost.begin(); daily.begin(); rivals.off(); G.raced = -1; U.uMud.value = 0; load(first(), 0); go('play'); banner(W.now.name); hud(); }
 
 // every third piece of road carries a prize capsule
 let turnP = 0;
@@ -213,7 +216,19 @@ function go(m) { G.mode = m; G.mt = 0; for (const s of ['title', 'over', 'pause'
 let noteT = 0, noteBig = 0; function banner(t, big = 1) { if (fxOn.words === false && !/reward|computer|You drive|Tilt/i.test(t)) return; const now = performance.now(); if (now < noteT && noteBig > big) return; const s = big ? 1.4 : .9; noteT = now + s * 1000; noteBig = big; const b = $('banner'); b.style.setProperty('--ms', s + 's'); b.textContent = t; b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); }
 const score = () => Math.max(0, Math.floor(G.base + C.d));
 function hud() { $('stars').textContent = bn(G.stars); $('dist').textContent = bn(score()); $('lives').innerHTML = Array.from({ length: G.max || 3 }, (_, i) => `<i class="${i < G.lives ? '' : 'off'}"></i>`).join(''); }
-function gameOver() { replay.keep(track, where()); $('oReplay').hidden = !replay.best; daily.save(); const s = score(), rec = s > G.best && !G.aided; if (rec) { G.best = s; store.set('best', s); } if (!G.aided && s > (ghost.best?.score ?? 0)) ghost.keep(s); $('oDist').textContent = bn(s); $('oStars').textContent = bn(G.stars); $('oBank').textContent = `${bn(G.bank)} stars saved`; $('oGoal').textContent = goalText(); $('oBest').textContent = G.aided ? 'Auto drove in this run, so it sets no record.' : rec ? 'New record!' : 'Best: ' + bn(G.best) + ' m'; go('over'); }
+function gameOver() { G.end = { ...where(), visit: G.visit, at: G.base + C.d }; G.seen = false; replay.keep(track, where()); $('oReplay').hidden = !replay.best; daily.save(); const s = score(), rec = s > G.best && !G.aided; if (rec) { G.best = s; store.set('best', s); } if (!G.aided && s > (ghost.best?.score ?? 0)) ghost.keep(s); $('oDist').textContent = bn(s); $('oStars').textContent = bn(G.stars); $('oBank').textContent = `${bn(G.bank)} stars saved`; $('oGoal').textContent = goalText(); $('oBest').textContent = G.aided ? 'Auto drove in this run, so it sets no record.' : rec ? 'New record!' : 'Best: ' + bn(G.best) + ' m'; $('oAd').textContent = ''; go('over'); offers(); }
+// ------------------------------------------------------------ rewards for an ad the player chooses to watch (js/ads.js)
+/** Stars of this run that can still be doubled. Stars that Auto collected were never saved, so a run it helped with has none. */
+const extra = () => G.aided ? 0 : G.stars - G.paid;
+function offers() { const a = !G.more && ads.ready('life'), b = extra() > 0 && ads.ready('stars'); $('oLife').hidden = !a; $('oTwice').hidden = !b; $('oAds').hidden = !a && !b; $('oGet').textContent = `+${bn(extra())} stars`; }
+async function reward(kind, give) {
+  if (ads.busy || G.mode !== 'over') return; $('over').inert = true; $('oAd').textContent = ''; const vol = snd.vol; snd.volume(0); const ok = await ads.show(kind); $('over').inert = false; snd.volume(vol); if (ok) give(); else $('oAd').textContent = 'No reward this time. The ad didn’t finish.'; offers();
+}
+function twice() { const n = extra(); earn(n, true); G.paid = G.stars; $('oBank').textContent = `${bn(G.bank)} stars saved`; snd.buy(); }
+/** One more car, once in a run. The replay takes the road apart, so after it the drive goes on at the start of a new road through the same world. */
+function onward() {
+  const e = G.end; G.more = 1; G.lives = 1; ghost.won = 1; if (G.seen) { load(e.world, e.visit, e.look); G.base = e.at; } else { mountDriver(); again(); } camSnap = true; stage.fade = 0; go('play'); hud();
+}
 
 // ------------------------------------------------------------ crash tumble
 const wreck = { p: new V3(), v: new V3(), w: new V3(), q: new THREE.Quaternion() }, doll = { p: new V3(), v: new V3(), w: new V3(), q: new THREE.Quaternion() };
@@ -222,7 +237,7 @@ function crash(why, o) {
   if (G.mode === 'play' && P.giant > 0 && why === 'front') { if (o) o.ghost = 1; C.vy = 7; C.air = true; C.airT = 0; C.y += .06; snd.bump(); cam.shake = .2; return; } // big wheels climb over what they cannot break
   if (G.mode === 'play' && P.shield) { // the bubble bursts instead of the car
     P.shield = 0; snd.pop(); buzz(60); cam.shake = .22; say2('Shield saved you!'); for (let i = 0; i < 26; i++) { const a = rnd() * 6.3, b = rr(-1, 1); fx.emit(C.x + Math.cos(a) * .8, C.y + .4 + b * .6, -C.d + Math.sin(a), Math.cos(a) * 3, b * 3 + 1, -C.v * .6 + Math.sin(a) * 3, rr(.05, .12), rr(.3, .6), [.6, .82, 1], .9, 2, 3); }
-    if (o || why === 'caught') { if (o) o.ghost = 1; CH.warn = 0; C.vy = 6.4; C.air = true; C.airT = 0; C.y += .06; C.v *= .7; } else { place(C.cp0); camSnap = true; stage.fade = .15; } return;
+    if (o || why === 'caught') { if (o) o.ghost = 1; CH.warn = 0; C.vy = 6.4; C.air = true; C.airT = 0; C.y += .06; C.v *= .7; } else { again(); camSnap = true; stage.fade = .15; } return;
   }
   comboOff(); C.loop = null; run.clean = 0; run.from = score(); buzz([90, 40, 160]);
   if (G.mode !== 'play') { place(C.cp); return; }
@@ -409,9 +424,9 @@ let busyFrame = false; function tick(dt) {
   }
   if (G.mode === 'garage') { garageView(dt); return; }
   if (G.mode === 'replay') { replayStep(dt); return; }
-  if (G.mode === 'crash') { for (const r of track.racks) r.step(dt, null); if (G.mt > 1.5) stage.fade = Math.max(0, 1 - (G.mt - 1.5) / .3); if (G.mt > 1.85) { if (G.lives > 0) { mountDriver(); place(C.cp0); camSnap = true; go('play'); } else { gameOver(); stage.fade = .9; } } }
+  if (G.mode === 'crash') { for (const r of track.racks) r.step(dt, null); if (G.mt > 1.5) stage.fade = Math.max(0, 1 - (G.mt - 1.5) / .3); if (G.mt > 1.85) { if (G.lives > 0) { mountDriver(); again(); camSnap = true; go('play'); } else { gameOver(); stage.fade = .9; } } }
   // the last piece of track reached becomes the checkpoint
-  if (G.mode !== 'crash') { const m = track.mods.filter(m => m.start.d <= C.d - 1).pop(); if (m) C.cp0 = C.cp = m.start; else C.cp0 ??= { x: 0, d: 0, y: 0 }; if (C.cp0.d < 0) C.cp0 = C.cp = { x: 0, d: 0, y: 0 }; }
+  if (G.mode !== 'crash') { const m = track.mods.filter(m => m.start.d <= C.d - 1).pop(); if (m) C.cp0 = C.cp = m.start; else C.cp0 ??= { x: 0, d: 0, y: 0 }; if (C.cp0.d < 0) C.cp0 = C.cp = { x: 0, d: 0, y: 0 }; if (G.mode === 'play') track.keep = C.cp0.d; }
   if (G.mode === 'photo') photo.frame(dt, car.root.position); else if (G.mode !== 'over' && G.mode !== 'pause') visual(dt);
 }
 /** One race in every course, on the stretch between the first pieces and the chase. */
@@ -423,7 +438,7 @@ let drafted = 0; const horn = () => { snd.init(); snd.horn(wear.horn); if (G.mod
 // ------------------------------------------------------------ the best moment again, slowly
 function lay(b) { const was = seed(); track.clear(); track.world = b.world; track.round = b.round; for (const r of b.road) { track.cur = { ...r.cur }; track.list = [r.fn]; track.k = 0; seed(r.seed); track.piece(); } seed(was); track.list = []; track.k = 0; for (const m of track.mods) { m.work(true); m.shown = true; for (const n of m.nearby) n.w.visible = true; } }
 function watch() {
-  const b = replay.best; if (!b) return; next?.clear(); next = null; rivals.off(); Object.assign(P, { shield: 0, magnet: 0, double: 0, turbo: 0, giant: 0 }); chaseOff(); beasts.forEach(o => o.root.visible = false); mark.visible = false; CH.spin = 0; setWorld(b.world, b.look); W.reset(); lay(b); reflect(b.look); mountDriver(); trail.reset(); U.uMud.value = 0; $('rName').textContent = b.name; replay.start(); stage.fade = 0; go('replay');
+  const b = replay.best; if (!b) return; G.seen = true; next?.clear(); next = null; rivals.off(); Object.assign(P, { shield: 0, magnet: 0, double: 0, turbo: 0, giant: 0 }); chaseOff(); beasts.forEach(o => o.root.visible = false); mark.visible = false; CH.spin = 0; setWorld(b.world, b.look); W.reset(); lay(b); reflect(b.look); mountDriver(); trail.reset(); U.uMud.value = 0; $('rName').textContent = b.name; replay.start(); stage.fade = 0; go('replay');
 }
 function replayStep(dt) {
   const q = dt * .42, r = replay.play(q, C); if (!r) { go('over'); return; } if (r === 2) { lay(replay.best); trail.reset(); stage.fade = 0; }
@@ -477,10 +492,10 @@ function controls() {
   cv.addEventListener('pointermove', e => { const t = inp.touch; if (!t || t.id !== e.pointerId) return; const px = e.clientX - t.l; inp.dx -= px; t.l = e.clientX; inp.moved += Math.abs(px); if (set.on('finger') && (inp.to !== null || inp.moved > 5)) slide(px); });
   for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(k, e => { if (inp.touch?.id === e.pointerId) end(); });
   const keys = {}; const upd = () => { inp.key = ((keys.ArrowRight || keys.KeyD) ? 1 : 0) - ((keys.ArrowLeft || keys.KeyA) ? 1 : 0); };
-  addEventListener('keydown', e => { keys[e.code] = 1; upd(); if (e.repeat) return; if (e.code === 'KeyH') horn(); if (G.mode === 'replay') { if (e.code === 'Escape') go('over'); return; } if (G.mode === 'photo') { if (e.code === 'Escape') $('fBack').click(); return; } if ($('album').classList.contains('on')) { if (e.code === 'Escape') $('aBack').click(); return; } if ($('daily').classList.contains('on')) { if (e.code === 'Escape') $('dBack').click(); return; } if ($('settings').classList.contains('on')) { if (e.code === 'Escape') open(false); return; } if (e.code === 'Space' || e.code === 'Enter') { if (document.activeElement?.tagName === 'BUTTON') return; if (G.mode === 'title' || G.mode === 'over') startGame(); else if (G.mode === 'pause') go('play'); e.preventDefault(); } if (G.mode === 'garage') { if (e.code === 'ArrowLeft') garageMove(-1); if (e.code === 'ArrowRight') garageMove(1); if (e.code === 'Escape') garageBack(); } if (e.code === 'Escape' || e.code === 'KeyP') pause(); if (e.code.startsWith('Arrow')) e.preventDefault(); });
+  addEventListener('keydown', e => { keys[e.code] = 1; upd(); if (e.repeat || ads.busy) return; if (e.code === 'KeyH') horn(); if (G.mode === 'replay') { if (e.code === 'Escape') go('over'); return; } if (G.mode === 'photo') { if (e.code === 'Escape') $('fBack').click(); return; } if ($('album').classList.contains('on')) { if (e.code === 'Escape') $('aBack').click(); return; } if ($('daily').classList.contains('on')) { if (e.code === 'Escape') $('dBack').click(); return; } if ($('settings').classList.contains('on')) { if (e.code === 'Escape') open(false); return; } if (e.code === 'Space' || e.code === 'Enter') { if (document.activeElement?.tagName === 'BUTTON') return; if (G.mode === 'title' || G.mode === 'over') startGame(); else if (G.mode === 'pause') go('play'); e.preventDefault(); } if (G.mode === 'garage') { if (e.code === 'ArrowLeft') garageMove(-1); if (e.code === 'ArrowRight') garageMove(1); if (e.code === 'Escape') garageBack(); } if (e.code === 'Escape' || e.code === 'KeyP') pause(); if (e.code.startsWith('Arrow')) e.preventDefault(); });
   addEventListener('keyup', e => { keys[e.code] = 0; upd(); }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; upd(); pause(true); }); document.addEventListener('visibilitychange', () => document.hidden && pause(true));
   $('toG').onclick = $('toG2').onclick = garage; $('gPrev').onclick = () => garageMove(-1); $('gNext').onclick = () => garageMove(1); $('gGo').onclick = garageGo; $('gBack').onclick = garageBack; $('pauseB').onclick = () => pause();
-  $('hornB').addEventListener('pointerdown', e => { e.stopPropagation(); horn(); }); $('oReplay').onclick = watch; $('rBack').onclick = () => go('over');
+  $('hornB').addEventListener('pointerdown', e => { e.stopPropagation(); horn(); }); $('oReplay').onclick = watch; $('oLife').onclick = () => reward('life', onward); $('oTwice').onclick = () => reward('stars', twice); $('rBack').onclick = () => go('over');
   $('toStyle').onclick = () => styling(true); $('gsBack').onclick = () => { styling(false); garageCard(); }; $('gsGo').onclick = shopGo; $('gsTabs').onclick = e => { const t = e.target.closest('button')?.dataset.t; if (t) shop(t); }; $('gsRow').onclick = e => { const i = e.target.closest('button')?.dataset.i; if (i === undefined) return; shop(tab, +i); if (tab === 'horn') snd.horn(+i); else snd.coin(1); };
   const day = v => { show('daily', v); show('title', !v && G.mode === 'title'); if (v) dailyCard(); else titleText(); }; $('toD').onclick = () => { snd.init(); day(true); }; $('dBack').onclick = () => day(false); $('dGo').onclick = () => { const n = daily.claim(); if (!n) return; earn(n, true); snd.buy(); buzz([30, 40, 60]); dailyCard(); };
   const book = v => { show('album', v); show('title', !v && G.mode === 'title'); if (v) { album.page($('aList')); $('aList').scrollTop = 0; const n = album.count; $('aText').textContent = n === ALL ? 'Album full. The gold buggy waits in the garage.' : `${n} of ${ALL} found. One is hidden on every map. Find them all to win the gold buggy. Auto can’t pick them up.`; } else titleText(); }; $('toA').onclick = () => { snd.init(); book(true); }; $('aBack').onclick = () => book(false);
