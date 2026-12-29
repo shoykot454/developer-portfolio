@@ -21,7 +21,7 @@ export class Driver {
     const now = track.lineAt(C.d), bend = Math.abs(track.lineAt(pd + ahead) - now); let x = track.lineAt(pd + ahead) + this.lane * (bend > .8 ? .5 : 1), urgent = this.room < .3 || bend > .8 || Math.abs(C.x - now) > 1.3;
     const z = track.chase; if (z && CH.on && CH.mode !== 'give' && C.d < z.d1 - 40) {
       const lim = z.hw - .8; if (CH.mode !== 'aim' && CH.mode !== 'hit') x = z.x + (Math.sin(t * .9) * 1.5 + Math.sin(t * 2.1 + 1) * .5);
-      if (CH.lock && this.seen !== CH.lx) { this.seen = CH.lx; this.react = rr(.09, .17); const room = s => Math.abs(z.x + s * lim - CH.lx), lean = Math.sign(C.x + C.vx * .25 - CH.lx) || 1; this.side = room(lean) > 1.7 ? lean : -lean; this.jump = rr(2.0, 2.6); }
+      if (CH.lock && this.seen !== CH.lx) { this.seen = CH.lx; this.react = CH.warn > 0 ? .04 : rr(.06, .13); const room = s => Math.abs(z.x + s * lim - CH.lx), lean = Math.sign(C.x + C.vx * .25 - CH.lx) || 1; this.side = room(lean) > 2 ? lean : -lean; this.jump = rr(2.3, 2.7); }
       if (!CH.lock) this.seen = -1; else if ((this.react -= dt) <= 0) { x = clamp(CH.lx + this.side * this.jump, z.x - lim, z.x + lim); urgent = true; } else x = px + C.vx * .2;
     }
     // the hand: a new decision a few times a second, then a smooth push towards it

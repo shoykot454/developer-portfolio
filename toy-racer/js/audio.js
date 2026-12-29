@@ -31,12 +31,12 @@ export class Sound {
     S(this.eg.gain, active ? .30 * E.g * this.ev * (1 + .5 * tb) : 0, .1); S(this.ef.frequency, up ? 3400 : 1500 + 900 * n + 1300 * tb, .08);
     for (const g of this.ga) { S(g.o.frequency, up ? lo * 2.4 : lo, up ? .12 : .05); S(g.g.gain, up ? .02 : .17, up ? .05 : .04); }
     for (const g of this.gb) { S(g.o.frequency, up ? hi : lo * 4.9, up ? .09 : .05); S(g.g.gain, up ? .15 : .055, up ? .07 : .04); }
-    const K = { wood: [520, .10, .004], soil: [480, .13, .024], leaf: [1500, .10, .075], stone: [560, .12, .008], pipe: [330, .17, .004], metal: [900, .17, .02], water: [1300, .24, .09], wet: [1000, .20, .06] }[kind] || [600, .16, .01], on = active && !air;
+    const K = { wood: [520, .10, .004], soil: [480, .13, .024], earth: [520, .13, .02], sand: [760, .13, .03], leaf: [1500, .10, .075], stone: [560, .12, .008], pipe: [330, .17, .004], metal: [900, .17, .02], water: [1300, .24, .09], wet: [1000, .20, .06] }[kind] || [600, .16, .01], on = active && !air;
     S(this.road.b.frequency, K[0]); S(this.road.g.gain, on ? K[1] * n * .8 : 0, on ? .05 : .02); S(this.grit.g.gain, on ? K[2] * n : 0, .04); S(this.wind.g.gain, active ? .035 * n * (air ? 1.6 : 1) + .05 * tb : .008);
     S(this.echo.gain, kind === 'pipe' && !air ? .9 : 0, .12); S(this.spray.g.gain, spray * .34, .1);
-    const k = on && !/soil|leaf|water/.test(kind) ? Math.max(0, skid) : 0; S(this.sq.gain, k * .055, k ? .03 : .06); for (const o of this.so) S(o.frequency, (830 + 110 * k) * o.r, .15);
+    const k = on && !/soil|leaf|water|earth|sand/.test(kind) ? Math.max(0, skid) : 0; S(this.sq.gain, k * .055, k ? .03 : .06); for (const o of this.so) S(o.frequency, (830 + 110 * k) * o.r, .15);
     if (on) { this.run = (this.run || 0) + v * dt; const L = { wood: 3.1, stone: 2.2, metal: 4 }[kind]; if (L && this.run > L) { this.run = Math.random() * .5; const g = .12 * n * (.6 + Math.random() * .6); this.knock(g, 0); this.knock(g * .8, 1.05 / Math.max(6, v)); } // both axles cross a board joint
-      if (/soil|leaf/.test(kind) && Math.random() < dt * 26 * n) this.noise(2500 + Math.random() * 5000, .02 + Math.random() * .03, .05 + Math.random() * .07, 'bandpass', 2); }
+      if (/soil|leaf|earth|sand/.test(kind) && Math.random() < dt * 26 * n) this.noise(2500 + Math.random() * 5000, .02 + Math.random() * .03, .05 + Math.random() * .07, 'bandpass', 2); }
   }
   knock(g, at) { this.noise(520, .045, g, 'bandpass', 1.2, at); this.tone(170, 95, .05, g * .8, 'sine', at); }
   world(w) { this.w = w; if (!this.c) return; const S = (p, x) => p.setTargetAtTime(x, this.c.currentTime, .5); S(this.rain.g.gain, w ? .15 : 0); S(this.patter.g.gain, w ? .006 : 0); S(this.air.g.gain, w ? 0 : .0045); }

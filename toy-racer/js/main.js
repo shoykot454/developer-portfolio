@@ -1,9 +1,12 @@
 import { THREE, Stage, loadTextures, sharpen, buildMaterials, patch, TEX, MAT, U, clamp, lerp, damp, smooth, rr, rnd, seed, isTouch, QUALITY } from './core.js';
 import { buildGeometry } from './props.js';
 import { buildCar, Tracks, Particles } from './car.js';
-import { Track, course, extraMaterials, speedAt, GRAV, WORLDS } from './track.js';
+import { Track, course, extraMaterials, speedAt, GRAV, WORLDS, ORDER } from './track.js';
 import { Greenhouse, Creek, Rain, envFrom } from './scenery.js';
 import { Playroom, playMaterials } from './playroom.js';
+import { Kitchen } from './kitchen.js';
+import { Fair } from './fair.js';
+import { Beach } from './beach.js';
 import { gateState, gateHold } from './gate.js';
 import { CARS } from './vehicles.js';
 import { CHASERS, marker } from './chasers.js';
@@ -75,7 +78,7 @@ function step(dt, steer, to = null) {
   let want = 0, grip = 0; if (to !== null) { // the finger says where to be: go there quickly and stop there
     grip = C.air ? 2.6 : lerp(24, 14, C.slip) * (1 + (turn - 1) * .6); const M = Math.min(9.5, C.v * .6); want = clamp((to - C.x) * grip / 3.2, -M, M); steer = clamp(want / (C.v * .5), -1, 1);
   } C.steer = damp(C.steer, steer, 13 * turn, dt);
-  C.carry = Math.max(0, C.carry - 1.3 * dt); let target = Math.max(speedAt(C.d, G.round) * (['soil', 'leaf', 'mud'].includes(C.kind) ? .9 : 1), C.carry); if (turbo) target = Math.max(target, Math.min(target * 1.4, 26)); if (rivals?.draft && !turbo) target = Math.max(target, Math.min(target * 1.15, 25)); C.boost = damp(C.boost, turbo ? 1 : 0, turbo ? 7 : 3, dt);
+  C.carry = Math.max(0, C.carry - 1.3 * dt); let target = Math.max(speedAt(C.d, G.round) * (['soil', 'leaf', 'mud', 'sand', 'earth'].includes(C.kind) ? .9 : 1), C.carry); if (turbo) target = Math.max(target, Math.min(target * 1.4, 26)); if (rivals?.draft && !turbo) target = Math.max(target, Math.min(target * 1.15, 25)); C.boost = damp(C.boost, turbo ? 1 : 0, turbo ? 7 : 3, dt);
   C.big = damp(C.big, P.giant > 0 ? track.zones.some(z => C.d > z.d0 - 5 && C.d < z.d1 + 1) || track.gates.some(g => C.d > g.d0 - 8 && C.d < g.d1) ? .12 : 1 : 0, 6, dt); const mag = perk('magnet') || 1;
   if (C.loop) { if (loopRide(dt, C)) { if (inp.to !== null) inp.to = C.x; ev.push('loop'); } grab(ev, mag, dt); track.extend(C.d); return ev; } C.v = damp(C.v, target, C.v < target ? turbo ? 3.2 : 1.1 : C.boost > .05 && !calm ? 1.3 : 2.4, dt);
   C.slip = damp(C.slip, C.wetT > 0 ? 1 : 0, 5, dt); C.wetT -= dt;
@@ -92,7 +95,7 @@ function step(dt, steer, to = null) {
   C.g0 = gy;
   if (gateHold(track, C) || loopGate(track, C)) ev.push('rail');
   if (track.wall(C.x, C.d + .6, C.y)) ev.push(['crash', 'front']);
-  if (C.y < (wet() ? -1.25 : -3.4)) ev.push(['crash', wet() ? 'splash' : 'fall']);
+  if (C.y < (G.world === 1 ? -1.25 : WORLDS[G.world].low ? W.ground?.(C.x) > -1.1 ? -.95 : -1.6 : -3.4)) ev.push(['crash', G.world === 1 || wet() && C.x < 0 ? 'splash' : 'fall']);
   for (const o of track.O) {
     const dd = o.d - C.d; if (dd > 40 || dd < -3) continue; o.upd?.(o, C, G.t); if (o.ghost) continue;
     if (dd < 0 && !o.past) { o.past = 1; const gap = Math.abs(o.x - C.x) - o.r - .4; if (!o.wet && !o.soft && !o.hit && gap > 0 && gap < .5 && C.y < o.y1 && C.y + .75 > o.y0) ev.push('close'); }
@@ -108,6 +111,7 @@ function step(dt, steer, to = null) {
 }
 /** Big wheels: takes whatever stands at an obstacle's place out of the picture. False when it is part of something larger. */
 function shatter(o) {
+  if (o.whole) { const { m, all } = o.whole; o.look ??= m.material; m.visible = false; m.scale.setScalar(1e-4); for (const q of all) q.ghost = 1; return true; } // one model that several places on the road stand for
   let n = 0; const no = [MAT.screw, MAT.dark, MAT.sepal, MAT.clod, MAT.drops, MAT.gold], R = Math.max(.35, o.r * .8), M4 = new THREE.Matrix4(), caps = track.caps.map(c => c.m), zero = new THREE.Matrix4().makeScale(0, 0, 0);
   for (const m of track.mods) { if (m.d0 > o.d + 1 || m.d1 < o.d - 1) continue; for (const q of m.g.children.flatMap(w => w.isGroup && !w.position.z ? w.children : [w])) { if (no.includes(q.material) || caps.includes(q) || q.renderOrder || q.scale.x < .001) continue;
     if (q.isInstancedMesh) { for (let i = 0; i < q.count; i++) { q.getMatrixAt(i, M4); const e = M4.elements; if (e[0] || e[2]) if (Math.hypot(e[12] - o.x, -e[14] - o.d) < R) { q.setMatrixAt(i, zero.clone().setPosition(e[12], -50, e[14])); q.instanceMatrix.needsUpdate = true; n++; } } }
@@ -121,16 +125,17 @@ function grab(ev, mag, dt) {
 }
 
 // ------------------------------------------------------------ worlds and flow
-const wet = () => G.world === 1, LOOKS = 3; // only the creek has water under its road
-const stageOf = n => ({ world: n % 3, visit: Math.floor(n / 3), look: Math.floor(n / 3) % LOOKS, round: Math.min(4, n * .4) });
-const makeWorld = w => worlds[w] ??= w === 2 ? new Playroom(stage, playEnv()) : w ? new Creek(stage) : new Greenhouse(stage);
+let wish = 0; // the player's choice of first map, taken up when a new game starts
+const wet = () => !!WORLDS[G.world].wet, LOOKS = 3, NW = WORLDS.length, first = () => ORDER[G.first = wish]; // the creek and the beach have water beside the road
+const stageOf = n => ({ world: ORDER[(n + (G.first || 0)) % NW], visit: Math.floor(n / NW), look: Math.floor(n / NW) % LOOKS, round: Math.min(4, n * .4) });
+const makeWorld = w => worlds[w] ??= w === 2 ? new Playroom(stage, playEnv()) : new [Greenhouse, Creek, , Kitchen, Fair, Beach][w](stage);
 const playEnv = () => envFrom(stage.r, [[.42, .28, .18], [.6, .52, .42], [1.0, .98, .95], [1.3, 1.3, 1.3]], [[9, 7, -3, 7, 8, 5], [9, 7, 6, 7, 8, 5], [-6, 10, 2, 3, 3, 3]]);
 // the even light inside a tunnel, the same in every world
 const MID = { sun: new THREE.Color(0xffffff), hemi: [new THREE.Color(0xffffff), new THREE.Color(0xd8d0ff)], hemiI: 2.1, envI: .16, expo: 1, sat: 1.04, tint: [1, 1, 1] }, NOW = { sun: new THREE.Color(), a: new THREE.Color(), b: new THREE.Color() };
 function setWorld(w, look = 0, quiet) {
   G.world = w; if (W) stage.scene.remove(W.root); W = makeWorld(w); stage.scene.add(W.root); const K = W.now = W.looks[look], L = W.light = K.light, s = stage;
   W.fog.color.set(K.fog[0]); W.fog.near = K.fog[1]; W.fog.far = K.fog[2]; W.look(K); s.scene.fog = W.fog; W.shots ??= []; s.scene.environment = W.shots[look] ?? W.env; NOW.sun.set(L.sun); NOW.a.set(L.hemi[0]); NOW.b.set(L.hemi[1]);
-  U.uGoboK.value = L.gobo; U.uSun.value.set(...L.dir).normalize(); U.uTrans.value = L.trans ?? 1; U.uHead.value.w = 0; trail.m.uniforms.lum.value = K.head ? .3 : 1; s.plane = wet() ? W.waterY + .22 : null; if (!quiet) snd.world(K.rain ? 1 : 0); light(0, 0);
+  U.uGoboK.value = L.gobo; U.uSun.value.set(...L.dir).normalize(); U.uTrans.value = L.trans ?? 1; U.uHead.value.w = 0; trail.m.uniforms.lum.value = K.head ? K.lum ?? .3 : 1; s.plane = G.world === 1 ? W.waterY + .22 : null; if (!quiet) snd.world(K.rain ? 1 : 0); light(0, 0);
 }
 /** Blends the light of this world into that of the tunnel (g: how far inside, low: how much is overhead). */
 function light(g, low) {
@@ -138,7 +143,7 @@ function light(g, low) {
   u.expo.value = lerp(L.expo, MID.expo, g); u.sat.value = lerp(L.sat, MID.sat, g); u.tint.value.set(...L.tint.map((v, i) => lerp(v, MID.tint[i], g)));
 }
 const fresh = () => { const t = new Track(stage.scene); t.show = o => stage.warm(o); t.built = (m, k) => prize(m, k, t); return t; };
-function load(world, visit = 0, look = visit % LOOKS) { G.stage = visit * 3 + world; G.round = stageOf(G.stage).round; G.visit = visit; next?.clear(); next = null; setWorld(world, look); W.reset(); track.start(world, G.round, course(world, visit)); place({ x: 0, d: 0, y: 0 }); mountDriver(); reflect(look); camSnap = true; }
+function load(world, visit = 0, look = visit % LOOKS) { G.stage = visit * NW + (ORDER.indexOf(world) - (G.first || 0) + NW) % NW; G.round = stageOf(G.stage).round; G.visit = visit; next?.clear(); next = null; setWorld(world, look); W.reset(); track.start(world, G.round, course(world, visit)); place({ x: 0, d: 0, y: 0 }); mountDriver(); reflect(look); camSnap = true; }
 function reflect(look) { // capture this world's own light once and use it for reflections and fill light
   const s = stage; if (!W.shots[look]) { W.update(0); const v = car.root.visible; car.root.visible = false; s.scene.environment = W.env; light(0, 0); W.shots[look] = s.capture(new V3(0, W.light.eye ?? 2, -10)); car.root.visible = v; } s.scene.environment = W.shots[look];
 }
@@ -165,7 +170,7 @@ function* prepare(n) {
 function* wake(i) { if (beasts[i]) return; const b = beast(i); yield compile(b.root); if (!CH.on) yield* dab(b.root); }
 const pictures = () => { const L = new Set(), see = m => { for (const v of Object.values(m)) if (v?.isTexture) L.add(v); }; Object.values(MAT).forEach(see); for (const w of worlds) w?.root.traverse(o => { if (o.material) [o.material].flat().forEach(see); }); stage.scene.traverse(o => { if (o.material) [o.material].flat().forEach(see); }); return L; };
 /** Everything there is to get ready, in the order it is likely to be needed. */
-function plan() { later.add(() => wake(0)); later.add(() => rehearse(0)); for (let n = 1; n < WORLDS.length * LOOKS; n++) { if (n < WORLDS.length) { later.add(() => wake(n)); } later.add(() => prepare(n)); if (n < WORLDS.length) later.add(() => rehearse(stageOf(n).world)); } later.add(() => sharpen(pictures)); }
+function plan() { later.add(() => wake(0)); later.add(() => rehearse(stageOf(0).world)); for (let n = 1; n < WORLDS.length * LOOKS; n++) { if (n < CHASERS.length) later.add(() => wake(n)); later.add(() => prepare(n)); if (n < WORLDS.length) later.add(() => rehearse(stageOf(n).world)); } later.add(() => sharpen(pictures)); }
 /** While the car drives, the next road is built bit by bit far behind it. */
 function ahead() {
   if (track.end > 1e8 || G.mode === 'crash') return; if (!next) { const q = stageOf(G.stage + 1); next = fresh(); next.stage = G.stage + 1; next.begin(q.world, q.round, course(q.world, q.visit), true); return; }
@@ -178,7 +183,7 @@ function cross() {
   C.d -= dd; C.x += dx; C.y += dy; C.g0 += dy; if (inp.to !== null) inp.to += dx; cam.x += dx; cam.y += dy; cam.d -= dd; trail.shift(dx, dy, dd); fx.shift(dx, dy, dd); chaseOff(); CH.x = C.x; C.cp0 = C.cp = { x: 0, d: 0, y: 0 }; setWorld(q.world, q.look); W.reset(); W.update(C.d); reflect(q.look);
   if (G.mode === 'play') { snd.win(); banner(W.now.name); earn(5); }
 }
-function newGame() { snd.init(); makeWorld(stageOf(1).world); G.max = 3 + (perk('lives') || 0); G.lives = G.max; G.stars = 0; G.base = 0; run = RUN(); G.aided = false; Object.assign(P, { shield: 0, magnet: 0, double: 0, turbo: 0, giant: 0 }); comboOff(); C.big = 0; replay.clear(); daily.begin(); rivals.off(); G.raced = -1; U.uMud.value = 0; load(0, 0); go('play'); banner('The greenhouse'); hud(); }
+function newGame() { snd.init(); first(); makeWorld(stageOf(1).world); G.max = 3 + (perk('lives') || 0); G.lives = G.max; G.stars = 0; G.base = 0; run = RUN(); G.aided = false; Object.assign(P, { shield: 0, magnet: 0, double: 0, turbo: 0, giant: 0 }); comboOff(); C.big = 0; replay.clear(); daily.begin(); rivals.off(); G.raced = -1; U.uMud.value = 0; load(first(), 0); go('play'); banner(W.now.name); hud(); }
 
 // every third piece of road carries a prize capsule
 let turnP = 0;
@@ -213,7 +218,7 @@ function crash(why, o) {
 }
 function tumble(o, r, dt, damp1) {
   o.v.y -= 17 * dt; o.p.addScaledVector(o.v, dt); const a = o.w.length(); if (a > .01) o.q.premultiply(new THREE.Quaternion().setFromAxisAngle(o.w.clone().normalize(), a * dt));
-  const g = track.hit(o.p.x, -o.p.z, o.p.y + .3), wy = wet() ? -1.1 : W.floorY, y = Math.max(g ? g.y : -99, wy) + r; if (o.p.y < y) { o.p.y = y; const hit = -o.v.y; o.v.y = hit > 1 ? hit * .32 : 0; o.v.x *= damp1; o.v.z *= damp1; o.w.multiplyScalar(hit > 1 ? .62 : .8);
+  const g = track.hit(o.p.x, -o.p.z, o.p.y + .3), wy = G.world === 1 ? -1.1 : W.ground?.(o.p.x) ?? W.floorY, y = Math.max(g ? g.y : -99, wy) + r; if (o.p.y < y) { o.p.y = y; const hit = -o.v.y; o.v.y = hit > 1 ? hit * .32 : 0; o.v.x *= damp1; o.v.z *= damp1; o.w.multiplyScalar(hit > 1 ? .62 : .8);
     if (o === wreck) { const up = tmp.set(0, 1, 0).applyQuaternion(o.q), goal = new V3(0, up.y > .55 ? 1 : -1, 0); o.q.slerp(new THREE.Quaternion().setFromUnitVectors(up, goal).multiply(o.q), 1 - Math.exp(-7 * dt)); } if (hit > 2) { snd.bump(); fx.emit(o.p.x, y - r + .05, o.p.z, 0, .6, 0, .5, .6, [.6, .5, .4], .3, 1, 0, 1.4); } }
 }
 
@@ -257,7 +262,7 @@ function handle(ev) {
     else if (k === 'splash') { snd.splash(); burst(C.pool); } else if (k === 'bump') { buzz(30); snd.bump(); cam.shake = .12; } else if (k === 'crash') { crash(a, e[2]); return true; } }
 }
 // ---- what the wheels throw up. Drops leave the tyres sideways and backwards; the car drives away from them.
-const CLEAR = [.80, .88, .92], BROWN = [.15, .078, .038], tone = o => o?.paint ?? (o?.mud ? BROWN : CLEAR);
+const CLEAR = [.80, .88, .92], BROWN = [.15, .078, .038], GROUND = { mud: [.026, .0130, .0064], soil: [.052, .0235, .0105], earth: [.12, .062, .034], sand: [.30, .20, .105] }, tone = o => o?.paint ?? (o?.mud ? BROWN : CLEAR);
 function fling(n, col, f, big = 1, solid = false) {
   const clear = col === CLEAR; for (let i = 0; i < n; i++) { const s = i % 2 ? 1 : -1, back = rnd() < .6, side = rr(.3, 1); fx.emit(C.x + s * rr(.40, .56), C.y + rr(.03, .14), -C.d + (back ? .58 : -.40) + rr(-.08, .08), s * side * rr(1.2, 4.6) * f + C.vx * .4, rr(1.0, 4.4) * f * (1.15 - side * .35), -C.v * rr(back ? .50 : .70, back ? .86 : .97), rr(.020, .058) * big * (rnd() < .10 ? 1.8 : 1), rr(.35, .75), col, clear ? .9 : .97, solid || !clear && i % 3 === 0 ? 0 : .6, 12.5); }
   if (!solid && rnd() < n * .10) for (const s of [-1, 1]) fx.emit(C.x + s * .55, C.y + .10, -C.d + .55, s * rr(.8, 2.2) * f, rr(.5, 1.3) * f, -C.v * rr(.6, .85), rr(.16, .30) * big, rr(.25, .42), clear ? [.80, .87, .90] : col, clear ? .085 : .10, 1, 3, 1.8); // the fine mist in between
@@ -265,13 +270,13 @@ function fling(n, col, f, big = 1, solid = false) {
 function burst(o) { const c = tone(o); fling(o?.mud ? 46 : 54, c, 1.25, 1.35); for (let i = 0; i < 16; i++) { const a = rr(-.3, 3.44); fx.emit(C.x + Math.cos(a) * .5, C.y + .08, -C.d - .5, Math.cos(a) * rr(2, 4.8), rr(1.5, 4), -C.v * rr(.7, 1.0), rr(.03, .075), rr(.35, .7), c, .9, .6, 12.5); } }
 let flow = 0; function spatter(dt) {
   if (C.air) return; const k = C.kind, pool = C.wetT > .30 ? C.pool : null, rainy = W.now.rain && k !== 'mat', step = C.v * dt; coat.k = Math.max(0, coat.k - step / coat.far);
-  if (pool) dip(1, pool.paint ?? (pool.mud ? [.030, .0145, .0070] : [.03, .022, .016]), pool.paint || pool.mud ? 1 : 2, pool.paint || pool.mud ? 48 : 24); else if (k === 'mud') dip(1, [.026, .0130, .0064], 1, 55); else if (k === 'soil') dip(coat.kind === 1 && coat.k > .6 ? coat.k : .62, [.052, .0235, .0105], 1, 34); else if (k === 'water' || k === 'wet') dip(.95, [.035, .035, .035], 2, 26);
+  if (pool) dip(1, pool.paint ?? (pool.mud ? [.030, .0145, .0070] : [.03, .022, .016]), pool.paint || pool.mud ? 1 : 2, pool.paint || pool.mud ? 48 : 24); else if (k === 'mud') dip(1, [.026, .0130, .0064], 1, 55); else if (GROUND[k]) dip(coat.kind === 1 && coat.k > .6 ? coat.k : .62, GROUND[k], 1, k === 'soil' ? 34 : 18); else if (k === 'water' || k === 'wet') dip(.95, [.035, .035, .035], 2, 26);
   // drops per metre of road
-  const [n, c, f, big, solid] = pool ? [20, tone(pool), 1.1, 1.25] : k === 'water' ? [19, CLEAR, 1.05, 1.15] : k === 'wet' ? [9, CLEAR, .8, .9] : k === 'mud' ? [10, BROWN, .85, 1.2, rnd() < .5] : coat.kind === 1 && coat.k > .35 && k !== 'soil' ? [3.5 * coat.k, coat.col.map(v => v * 3.2), .7, .95, true] : rainy || coat.kind === 2 && coat.k > .2 ? [4, CLEAR, .55, .7] : [0]; if (!n) return;
+  const [n, c, f, big, solid] = pool ? [20, tone(pool), 1.1, 1.25] : k === 'water' ? [19, CLEAR, 1.05, 1.15] : k === 'wet' ? [9, CLEAR, .8, .9] : k === 'mud' ? [10, BROWN, .85, 1.2, rnd() < .5] : coat.kind === 1 && coat.k > .35 && !GROUND[k] ? [3.5 * coat.k, coat.col.map(v => v * 3.2), .7, .95, true] : rainy || coat.kind === 2 && coat.k > .2 ? [4, CLEAR, .55, .7] : [0]; if (!n) return;
   flow += step * n * (QUALITY.slim ? .8 : 1); const q = Math.floor(flow); flow -= q; if (q) fling(q, c, f * clamp(C.v / 15, .6, 1.3), big, solid);
 }
-const DUST = { wood: null, mat: null, mud: null, book: null, pencil: null, soil: [.2, .11, .06], leaf: [.26, .5, .1], stone: [.6, .68, .72], pipe: null, water: null, wet: null, metal: null };
-function dust(n) { const c = DUST[C.kind]; if (!c) { for (let i = 0; i < n; i++) fx.emit(C.x + rr(-.6, .6), C.y + .08, -C.d + .4, rr(-1, 1), rr(.2, .8), -2, .16, .5, [.72, .6, .46], .22, 1, 0, 1.2); return; } const w = ['water', 'wet', 'stone'].includes(C.kind); for (let i = 0; i < n; i++) { const s = i % 2 ? 1 : -1; fx.emit(C.x + s * .42 + rr(-.1, .1), C.y + .05, -C.d + .62, rr(-.8, .8) + s * .5, rr(.8, 3), -C.v * .55 + rr(0, 3), w ? rr(.012, .045) : rr(.03, .085), rr(.3, .6), c, w ? .5 : 1, w ? .7 : 0, 13); } }
+const DUST = { wood: null, mat: null, mud: null, book: null, pencil: null, soil: [.2, .11, .06], earth: [.42, .27, .16], sand: [.80, .64, .40], leaf: [.26, .5, .1], stone: [.6, .68, .72], pipe: null, water: null, wet: null, metal: null };
+function dust(n) { let c = DUST[C.kind]; if (c && W.now.head) c = c.map(v => v * .35); if (!c) { for (let i = 0; i < n; i++) fx.emit(C.x + rr(-.6, .6), C.y + .08, -C.d + .4, rr(-1, 1), rr(.2, .8), -2, .16, .5, [.72, .6, .46], .22, 1, 0, 1.2); return; } const w = ['water', 'wet', 'stone'].includes(C.kind); for (let i = 0; i < n; i++) { const s = i % 2 ? 1 : -1; fx.emit(C.x + s * .42 + rr(-.1, .1), C.y + .05, -C.d + .62, rr(-.8, .8) + s * .5, rr(.8, 3), -C.v * .55 + rr(0, 3), w ? rr(.012, .045) : rr(.03, .085), rr(.3, .6), c, w ? .5 : 1, w ? .7 : 0, 13); } }
 function earn(n, always) { G.stars += always ? 0 : n; if (!G.ai || always) { G.bank += n; store.set('bank', G.bank); } hud(); } // stars that Auto collects are not saved
 const say2 = t => banner(t, 0);
 const goalText = () => `Goal: ${aim.text}. Reward: ${aim.pay} stars`;
@@ -306,13 +311,13 @@ function visual(dt) {
     C.pitch = damp(C.pitch, C.air ? clamp(C.vy * .045, -.32, .3) : clamp(Math.atan(F - B), -.4, .4), C.air ? 5 : 18, dt); C.roll = damp(C.roll, C.air ? C.roll * .9 : clamp(Math.atan((R - L) / .8), -.55, .55), 14, dt);
     if (C.loop) { C.pitch = C.loop.a; C.roll = 0; }
     C.sqv += (-C.sq * 190 - C.sqv * 13) * dt; C.sq = clamp(C.sq + C.sqv * dt, -.09, .09);
-    const rough = C.air ? 0 : { soil: .017, mud: .019, pencil: .012, leaf: .014, water: .014, stone: .009 }[C.kind] || .003; const j = Math.sin(C.d * 5.1) * rough + Math.sin(C.d * 8.3) * rough * .6;
+    const rough = C.air ? 0 : { soil: .017, earth: .013, sand: .011, mud: .019, pencil: .012, leaf: .014, water: .014, stone: .009 }[C.kind] || .003; const j = Math.sin(C.d * 5.1) * rough + Math.sin(C.d * 8.3) * rough * .6;
     car.root.position.set(C.x, C.y + .005 + Math.abs(C.roll) * .12, -C.d); car.root.rotation.set(C.pitch, -(C.h + C.slip * (C.h - C.vx / C.v) * 1.4), C.roll); car.body.position.y = C.sq + j; car.driver.position.y = car.seat[1] + C.sq * 1.3 + j; const lean = (C.steer * .62 - C.h) * .5 + C.steer * .055; car.body.rotation.z = lean; car.driver.rotation.z = -C.steer * .16; car.body.rotation.x = C.sq * .5; car.driver.rotation.y = -C.steer * .3;
     for (const w of car.wheels) { w.spin.rotation.x -= C.v * dt / w.r; if (w.front) w.rotation.y = -C.steer * .5; w.position.y = w.by - (C.air ? .05 : 0) + (C.air ? 0 : j * .5); }
     car.anim?.(car, dt, C.v, C.steer);
     const axl = C.steer * 5 + rr(-1, 1) * .6, azl = C.sqv * 1.2 + rr(-1, 1); car.avx += (axl - car.ax * 90 - car.avx * 5) * dt; car.avz += (azl * 2 + 6 - car.az * 80 - car.avz * 5) * dt; car.ax += car.avx * dt; car.az += car.avz * dt; for (const a of car.aseg) a.rotation.set(car.az * .32, 0, car.ax * .45);
-    spatter(dt); const own = C.kind === 'soil' || C.kind === 'mud', inked = coat.k > .04 && C.kind !== 'water' && C.kind !== 'wet'; const S = C.kind === 'leaf' || C.kind === 'water' ? 0 : own ? 1 : inked ? coat.k : { wood: .30, stone: .25, mat: .12, wet: 0 }[C.kind] ?? .2; trail.update(C.x, C.d, C.h, (x, d) => { const h = track.hit(x, d, C.y + .3); return h && h.y > C.y - .3 ? h.y : null; }, !C.air && !C.loop, S, inked || own ? { col: coat.col, kind: coat.kind } : undefined);
-    dustT += dt * C.v; if (dustT > .55) { dustT = 0; if (!C.air && DUST[C.kind]) dust(C.kind === 'soil' ? 5 : C.kind === 'stone' ? 1 : 4); }
+    spatter(dt); const own = !!GROUND[C.kind], inked = coat.k > .04 && C.kind !== 'water' && C.kind !== 'wet'; const S = C.kind === 'leaf' || C.kind === 'water' ? 0 : own ? 1 : inked ? coat.k : { wood: .30, stone: .25, mat: .12, wet: 0 }[C.kind] ?? .2; trail.update(C.x, C.d, C.h, (x, d) => { const h = track.hit(x, d, C.y + .3); return h && h.y > C.y - .3 ? h.y : null; }, !C.air && !C.loop, S, inked || own ? { col: coat.col, kind: coat.kind } : undefined);
+    dustT += dt * C.v; if (dustT > .55) { dustT = 0; if (!C.air && DUST[C.kind]) dust(GROUND[C.kind] ? 5 : C.kind === 'stone' ? 1 : 4); }
   } else if (G.mode === 'crash') {
     tumble(wreck, car.hc - .05, dt, .6); tumble(doll, .12, dt, .62); car.root.position.copy(wreck.p).sub(tmp.set(0, car.hc, 0).applyQuaternion(wreck.q)); car.root.quaternion.copy(wreck.q); car.driver.position.copy(doll.p).sub(tmp.set(0, .18, 0).applyQuaternion(doll.q)); car.driver.quaternion.copy(doll.q); const fl = Math.min(1, doll.w.length() / 5); car.limbs.forEach((l, i) => l.rotation.set(Math.sin(G.mt * 17 + i * 2) * 1.6 * fl + (i % 2 ? .5 : 2), 0, (i > 1 ? 1 : -1) * (.5 + Math.cos(G.mt * 13 + i) * .7 * fl))); for (const w of car.wheels) w.spin.rotation.x -= 14 * Math.exp(-G.mt * 1.2) * dt;
     if (G.why !== 'splash' && rnd() < dt * 9) fx.emit(wreck.p.x, wreck.p.y + .2, wreck.p.z + rr(-.3, .3), rr(-.2, .2), rr(.7, 1.2), 0, .22, 1.3, [.55, .55, .56], .3, 1, -.4, .7);
@@ -320,7 +325,7 @@ function visual(dt) {
   { const k = 1 + .42 * C.big; if (car.root.scale.x !== k) car.root.scale.setScalar(k); } rivals.draw(dt); if (rivals.draft && rnd() < dt * 26) { const q = rnd() < .5 ? -1 : 1; fx.emit(C.x + q * rr(.5, .9), C.y + rr(.2, .9), -C.d - 1.5, 0, 0, C.v * .5, rr(.03, .06), .3, [1, 1, 1], .6, 1, 0); }
   for (const r of track.racks) r.draw();
   for (const c of track.caps) { const a = c.d - C.d; c.m.visible = !c.got && a > -1 && a < (QUALITY.tier ? 45 : 80); if (c.m.visible) { if (c.kind === 'turbo') c.m.children[0].rotation.y = Math.sin(G.t * 2.6 + c.d) * .75; else c.m.rotation.y = G.t * 1.8 + c.d; c.m.position.y = c.y + Math.sin(G.t * 2.4 + c.d) * .07; } }
-  { const wet = { water: 1, wet: .6 }[C.kind] ?? 0, m = U.uMud, dirt = C.kind === 'soil' ? .16 : C.kind === 'mud' ? .30 : C.wetT > 0 && C.pool?.mud ? .8 : 0; if (playing && !C.air) m.value = clamp(m.value + dt * (dirt ? dirt : wet ? -wet * .5 : C.wetT > 0 ? -.6 : -.012), 0, 1); }
+  { const wet = { water: 1, wet: .6 }[C.kind] ?? 0, m = U.uMud, dirt = C.kind === 'soil' ? .16 : C.kind === 'earth' ? .05 : C.kind === 'mud' ? .30 : C.wetT > 0 && C.pool?.mud ? .8 : 0; if (playing && !C.air) m.value = clamp(m.value + dt * (dirt ? dirt : wet ? -wet * .5 : C.wetT > 0 ? -.6 : -.012), 0, 1); }
   { const k = playing ? C.boost : 0; fire.burn(k, G.t); snd.boost = G.mode === 'play' ? k : 0; const f = (s.w < s.h ? 70 : 50) + 9 * smooth(k); if (Math.abs(s.cam.fov - f) > .02) { s.cam.fov = f; s.cam.updateProjectionMatrix(); } if (k > .3 && rnd() < dt * 34) { const q = rnd() < .5 ? -1 : 1; fx.emit(C.x + q * .15, C.y + .24, -C.d + 1.3, rr(-.7, .7), rr(0, 1.3), -C.v * .45, rr(.04, .09), rr(.15, .35), glow, 1, 2, 3); } }
   shell.visible = P.shield > 0 && G.mode === 'play'; if (shell.visible) { shell.position.set(C.x, C.y + .42, -C.d); shell.rotation.y = -C.h; shell.material.uniforms.t.value = G.t; shell.material.uniforms.k.value = 1; }
   for (const c of track.coins) if (!c.got) { if (c.pull) { c.m.position.x = c.x; c.m.position.z = -c.d; } const a = c.d - C.d; c.m.visible = a > -.7 && a < (QUALITY.tier ? 48 : 90); if (!c.m.visible) continue; c.m.rotation.y = G.t * 3 + c.d; c.m.position.y = c.y + Math.sin(G.t * 3 + c.d) * .05; }
@@ -339,9 +344,9 @@ function visual(dt) {
   const S = U.uSun.value, st = 40 / s.sun.shadow.mapSize.x * 2, cx = Math.round(C.x / st) * st, cz = Math.round((-C.d - 7 + 13 * fl) / st) * st; s.sun.target.position.set(cx, 0, cz); s.sun.position.set(cx + S.x * 34, S.y * 34, cz + S.z * 34);
   const K = W.now, gk = gateState(track, C.d, (track.gates.some(g => g.into && C.d > g.d0 - 60) ? looksOf(G.stage + 1) : K).glow); light(gk, low); blob.visible = gk > .02 && !cr && !C.air && !C.loop; if (blob.visible) { blob.position.set(C.x, C.y + .015, -C.d); blob.rotation.y = -C.h; blob.material.opacity = gk * .62; }
   { const h = U.uHead.value, on = (K.head || 0) * (1 - gk); h.set(C.x, C.y + .55, -C.d - .2, damp(h.w, cr ? 0 : on, 8, dt)); U.uHeadD.value.set(Math.sin(C.h), -.10, -Math.cos(C.h)).normalize(); }
-  air.o.visible = !!(K.motes ?? W.motes) && gk < .5; air.wings.visible = air.leaves.visible = G.world !== 2 && !K.head; air.update(dt, G.t, s.cam, C, s.h * s.pr, low);
+  air.o.visible = !!(K.motes ?? W.motes) && gk < .5; air.wings.visible = air.leaves.visible = !WORLDS[G.world].inside && !K.head; air.update(dt, G.t, s.cam, C, s.h * s.pr, low);
   W.update(C.d); rain.o.visible = !!K.rain && gk < .6; if (rain.o.visible) { rain.o.material.uniforms.t.value = G.t; rain.update(G.t, s.cam, low > .5 ? 0 : 1 - 2 * fl, .92 - .84 * fl); if (rnd() < dt * 40) { const x = C.x + rr(-4, 4), d = C.d + rr(-2, 14), h = track.hit(x, d); if (h && low < .3 && gk < .1 && h.s.kind !== 'mat') for (let i = 0; i < 3; i++) fx.emit(x, h.y + .02, -d, rr(-.6, .6), rr(.6, 1.5), rr(-.6, .6), .035, .25, [.85, .92, 1], .6, .5, 9); } if (rnd() < dt * .045 * (K.storm || 1)) { s.flash = calm ? 0 : .22; setTimeout(() => snd.thunder(), 450); } }
-  else if (G.world !== 2 && !K.head && gk < .5 && rnd() < dt * .35) snd.bird();
+  else if (!WORLDS[G.world].inside && !K.head && gk < .5 && rnd() < dt * .35) snd.bird();
   s.flash = damp(s.flash, 0, 7, dt); fx.update(dt, s.h * s.pr); snd.eng = CARS[G.car].snd; { let w = 0; for (const o of track.O) if (o.water) w = Math.max(w, smooth(1 - Math.abs(o.d - C.d) / 16)); snd.drive(C.v, C.air, C.kind, G.mode === 'play' || G.mode === 'finish', clamp((Math.abs(C.steer) - .72) * 3.4, 0, 1) * smooth(Math.abs(C.vx) / 5), w); }
 }
 /** Where the finger wants the car. A quick flick is finished even after the finger has left the screen. */
@@ -395,7 +400,7 @@ function frame(now) { requestAnimationFrame(frame); if (window.__manual) return;
 const cars = []; let fire, turnT = 0, turnV = 0;
 function useCar(i) { if (car) { mountDriver(); stage.scene.remove(car.root); } car = cars[i] ??= buildCar(CARS[i].id); if (QUALITY.slim) car.root.traverse(o => { if (o.isMesh && o.castShadow) { o.geometry.computeBoundingSphere(); o.castShadow = o.geometry.boundingSphere.radius > .11; } }); // tiny parts need no shadow of their own
   stage.scene.add(car.root); car.root.visible = true; mountDriver(); fire?.fit(car); if (fire) glow = dress(car, fire, wear); }
-function garage() { snd.init(); stage.fade = 0; load(0, 0); place({ x: 0, d: 6, y: 0 }); beasts.forEach(b => b.root.visible = false); mark.visible = false; G.pick = G.car; turnT = .55; turnV = 0; CH.spin = 0; styling(false); go('garage'); garageCard(); }
+function garage() { snd.init(); stage.fade = 0; load(first(), 0); place({ x: 0, d: 6, y: 0 }); beasts.forEach(b => b.root.visible = false); mark.visible = false; G.pick = G.car; turnT = .55; turnV = 0; CH.spin = 0; styling(false); go('garage'); garageCard(); }
 function garageCard() {
   const c = CARS[G.pick], own = G.own >> G.pick & 1, b = $('gGo'), need = c.price - G.bank; useCar(G.pick); $('gName').textContent = c.name; $('gText').textContent = c.text; $('gBank').textContent = bn(G.bank);
   b.textContent = own ? 'Drive this one' : need > 0 ? `${bn(need)} more stars needed` : `Buy for ${bn(c.price)} stars`; b.disabled = !own && need > 0; $('gDots').innerHTML = CARS.map((_, i) => `<i class="${i === G.pick ? 'on' : ''}"></i>`).join('');
@@ -414,7 +419,7 @@ function garageGo() {
   if (!(G.own >> G.pick & 1)) { const c = CARS[G.pick]; if (G.bank < c.price) return; G.bank -= c.price; G.own |= 1 << G.pick; store.set('bank', G.bank); store.set('own', G.own); G.car = G.pick; store.set('car', G.car); snd.buy(); turnV = 9; garageCard(); return; }
   G.car = G.pick; store.set('car', G.car); newGame();
 }
-function garageBack() { useCar(G.car); load(0, 0); go('title'); titleText(); }
+function garageBack() { useCar(G.car); load(first(), 0); go('title'); titleText(); }
 function dailyCard() {
   daily.roll(); $('dGifts').innerHTML = GIFTS.map((n, i) => `<span class="${i < daily.at || i === daily.at && !daily.open ? 'got' : i === daily.at ? 'now' : ''}"><small>Day ${i + 1}</small><b>${n}</b></span>`).join(''); const b = $('dGo'); b.disabled = !daily.open; b.textContent = daily.open ? `Take ${GIFTS[daily.at]} stars` : 'Come back tomorrow';
   $('dJobs').innerHTML = daily.jobs.map(j => `<div class="${j.done ? 'done' : ''}"><p>${j.text}<b>${j.done ? 'Done' : '+' + j.pay}</b></p><i><u style="transform:scaleX(${Math.min(1, j.have / j.n).toFixed(3)})"></u></i><small>${Math.min(j.n, Math.floor(j.have))} of ${j.n}</small></div>`).join('');
@@ -448,7 +453,7 @@ function controls() {
     finger: v => { if (v) { end(); inp.to = null; } }, tilt: (v, by) => { if (v) { tilt.stop(); mark(); } else if (by) tiltOn(); },
     turn: v => { inp.gain = [.9, 1.35, 2][v]; }, gyro: v => { tilt.range = [30, 20, 12][v]; },
     vol: v => { if (v) loud = v; snd.volume([0, .3, .6, 1.1][v]); $('mute').classList.toggle('off', !v); $('mute').setAttribute('aria-pressed', String(!v)); }, engine: v => { snd.ev = [0, .45, 1][v]; },
-    auto: v => { G.ai = !v; if (G.ai) driver.reset(); else tilt.center?.(); $('autoB').setAttribute('aria-pressed', String(G.ai)); }, buzz: v => { fxOn.buzz = !v; }, race: v => { races = !v; if (v) rivals.off(); }, words: v => { fxOn.words = !v; }, honk: v => { $('hornB').hidden = !!v; },
+    auto: v => { G.ai = !v; if (G.ai) driver.reset(); else tilt.center?.(); $('autoB').setAttribute('aria-pressed', String(G.ai)); }, buzz: v => { fxOn.buzz = !v; }, race: v => { races = !v; if (v) rivals.off(); }, words: v => { fxOn.words = !v; }, map: (v, by) => { wish = v; if (by && G.mode === 'title') load(first(), 0); }, honk: v => { $('hornB').hidden = !!v; },
     gfx: v => stage.quality(v), blur: v => { fxOn.blur = !v; }, shake: v => { fxOn.shake = !v; } };
   if (store.get('pic') === 2 && !store.get('gfx')) store.set('gfx', 4); // the older HD / Fast switch
   stage.onStep = t => store.set('autoTier', t + 1);
@@ -470,7 +475,7 @@ async function boot() {
     buildMaterials(); extraMaterials(patch, TEX); buildGeometry(); await document.fonts?.load('800 40px "Baloo 2"', 'Abc').catch(() => { }); playMaterials();
     for (const t of Object.values(TEX)) stage.r.initTexture(t); track = fresh(); trail = new Tracks(stage.scene); fx = new Particles(stage.scene); rain = new Rain(stage.scene); air = new Air(stage.scene); { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), q = x.createRadialGradient(32, 32, 4, 32, 32, 32); q.addColorStop(0, '#000'); q.addColorStop(.55, 'rgba(0,0,0,.75)'); q.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = q; x.fillRect(0, 0, 64, 64); blob = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 2.1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); blob.renderOrder = 2; blob.visible = false; stage.scene.add(blob); } fire = flames(); shell = bubble(); stage.scene.add(shell); mark = marker(); stage.scene.add(mark); await Promise.race([document.fonts?.load('800 40px "Baloo 2"', 'Abc'), new Promise(r => setTimeout(r, 2500))]).catch(() => { }); useCar(G.car);
     rivals = new Rivals(stage.scene); controls();
-    const bar = v => { $('lb').style.transform = `scaleX(${v})`; return new Promise(r => setTimeout(r, 0)); }; await bar(.7); setWorld(0, 0); W.reset(); W.update(0); await bar(.78); load(0, 0); await bar(.85);
+    const bar = v => { $('lb').style.transform = `scaleX(${v})`; return new Promise(r => setTimeout(r, 0)); }; await bar(.7); setWorld(first(), 0); W.reset(); W.update(0); await bar(.78); load(first(), 0); await bar(.85);
     fire.visible = true; { const o = bolt(); stage.scene.add(o); await Promise.race([compile(stage.scene), new Promise(r => setTimeout(r, 6000))]).catch(() => { }); await bar(.93); stage.touch(o); stage.touch(rivals.root); stage.touch(fire); stage.scene.remove(o); } rivals.root.visible = false; fire.visible = false; plan();
     titleText(); stage.fade = 0; go('title'); $('load').classList.remove('on');
     Object.assign(window, { __g: { later, M, rivals, replay, daily, store, watch, link, shatter, styling, shop, bowled, landed, run: () => run, inp, slide, P, driver, air, U, MAT, CH, CARS, useCar, garage, garageMove, garageGo, garageBack, visual, G, C, stage, get track() { return track; }, get next() { return next; }, cross, coat, trail, fx, worlds, tick, load, newGame, step, bot, go, crash, WORLDS, place, setWorld, handle } }); requestAnimationFrame(frame);

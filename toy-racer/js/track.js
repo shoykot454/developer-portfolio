@@ -4,6 +4,10 @@ import { G, plank, beam, soil, pipe, slab, mtx, inst, tint, bigTomato, mergeGeom
 import { makeToad, hop } from './toad.js';
 import { gate, HALF } from './gate.js';
 import { W3 } from './playroom.js';
+import { W4 } from './kitchen.js';
+import { W5 } from './fair.js';
+import { W6 } from './beach.js';
+import { bed } from './kit.js';
 import { lane, kicker, looping } from './stunts.js';
 const PI = Math.PI;
 export const GRAV = 23;
@@ -37,7 +41,7 @@ export class Track {
 }
 
 class Mod {
-  constructor(t, world) { this.t = t; this.g = new THREE.Group(); this.jobs = []; this.nearby = []; Object.assign(this, t.cur); this.d0 = this.d; this.world = world; this.fy = world === 1 ? -2.4 : -6; this.v = speedAt(Math.max(0, this.d), t.round); this.B = new Map(); this.start = { ...t.cur }; if (world === 1 && this.y < -.5) this.y = Math.min(this.y + .36, -.42); this.start.y = this.y; this.y0 = this.y; }
+  constructor(t, world) { this.t = t; this.g = new THREE.Group(); this.jobs = []; this.nearby = []; Object.assign(this, t.cur); this.d0 = this.d; this.world = world; this.low = WORLDS[world].low; this.fy = this.low ? -2.4 : -6; this.v = speedAt(Math.max(0, this.d), t.round); this.B = new Map(); this.start = { ...t.cur }; if (this.low && this.y < -.5) this.y = Math.min(this.y + .36, -.42); this.start.y = this.y; this.y0 = this.y; }
   finish() { for (const [k, v] of this.B) this.later(() => this.mesh(mergeGeometries(v), MAT[k])); this.t.cur = { d: this.d, x: this.x, y: this.y }; this.d1 = this.d; }
   /** Scenery work is queued and done one piece per frame, far ahead of the car, so building the road never stops the game. */
   later(fn) { this.jobs.push(fn); }
@@ -196,13 +200,19 @@ export function extraMaterials(patch, TEX) {
 function gateOut(b) { const mid = b.d + HALF; gate(b, mid, true); b.L([mid + 40, b.x]); b.t.end = mid; b.t.endAt = { x: b.x, y: b.y }; b.d = mid + HALF; }
 function gateIn(b) { gate(b, 0, false); b.L([-HALF, 0], [HALF, 0]); b.d = HALF; }
 W3.finish = b => { const x = b.x, D = b.d; b.deck({ len: 34, hw: 3, n: 3, mat: 'wood2' }); b.L([D, x]); b.coins(6, D + 6, D + 26, x); b.d += 34; gateOut(b); };
-for (const [W, m] of [[W1, 'wood2'], [W2, 'woodwet'], [W3, 'wood']]) { W.pins = b => lane(b, m); W.kick = b => kicker(b, m); W.loop = b => looping(b, m); }
+for (const [W, m] of [[W1, 'wood2'], [W2, 'woodwet'], [W3, 'wood'], [W4, 'wood2'], [W5, 'wood2'], [W6, 'wood2']]) { W.pins = b => lane(b, m); W.kick = b => kicker(b, m); W.loop = b => looping(b, m); }
+for (const [W, road] of [[W4], [W5, 'earth'], [W6, 'sand']]) W.finish = b => { const x = b.x, D = b.d; if (road) bed(b, { len: 34.2, hw: 3.4, mat: road, kind: road }); else b.deck({ len: 34, hw: 3, n: 3 }); b.L([D, x]); b.coins(6, D + 6, D + 26, x); b.d += 34; gateOut(b); };
 const chaseDry = b => chase(b, 'wood'), chaseWet = b => chase(b, 'woodwet');
 const rest = W => Object.entries(W).filter(([k]) => !['start', 'finish'].includes(k)).map(e => e[1]);
 export const WORLDS = [
   { first: [W1.start, W1.tomatoes, W1.pins, W1.ramp, W1.soil, W1.tunnel, W1.kick, W1.carrots, W1.loop, W1.gap, W1.hanging, W1.bean, W1.pots], pool: rest(W1), start: W1.start, finish: W1.finish, chase: chaseDry, names: { ...W1, chase: chaseDry } },
-  { first: [W2.start, W2.mound, W2.culvert, W2.kick, W2.mud, W2.barrel, W2.pins, W2.loop, W2.stream, W2.bridge, W2.tables, W2.stones], pool: rest(W2), start: W2.start, finish: W2.finish, chase: chaseWet, names: { ...W2, chase: chaseWet } },
-  { first: [W3.start, W3.blocks, W3.ruler, W3.pins, W3.dominoes, W3.books, W3.loop, W3.kick, W3.paint, W3.train, W3.pencils, W3.balls], pool: rest(W3), start: W3.start, finish: W3.finish, chase: chaseDry, names: { ...W3, chase: chaseDry } }];
+  { first: [W2.start, W2.mound, W2.culvert, W2.kick, W2.mud, W2.barrel, W2.pins, W2.loop, W2.stream, W2.bridge, W2.tables, W2.stones], pool: rest(W2), start: W2.start, finish: W2.finish, chase: chaseWet, names: { ...W2, chase: chaseWet }, low: 1, wet: 1 },
+  { first: [W3.start, W3.blocks, W3.ruler, W3.pins, W3.dominoes, W3.books, W3.loop, W3.kick, W3.paint, W3.train, W3.pencils, W3.balls], pool: rest(W3), start: W3.start, finish: W3.finish, chase: chaseDry, names: { ...W3, chase: chaseDry }, inside: 1 },
+  { first: [W4.start, W4.onions, W4.pins, W4.milk, W4.pan, W4.kick, W4.toast, W4.loop, W4.eggs, W4.sponge, W4.knives, W4.spices], pool: rest(W4), start: W4.start, finish: W4.finish, chase: chaseDry, names: { ...W4, chase: chaseDry }, inside: 1 },
+  { first: [W5.start, W5.dolls, W5.wheel, W5.pins, W5.bamboo, W5.balloons, W5.loop, W5.cart, W5.hay, W5.pitha, W5.kick, W5.drums], pool: rest(W5), start: W5.start, finish: W5.finish, chase: chaseDry, names: { ...W5, chase: chaseDry }, low: 1 },
+  { first: [W6.start, W6.castles, W6.waves, W6.kick, W6.crabs, W6.pier, W6.pins, W6.brollies, W6.loop, W6.surf, W6.nuts], pool: rest(W6), start: W6.start, finish: W6.finish, chase: chaseDry, names: { ...W6, chase: chaseDry }, low: 1, wet: 1 }];
+/** The order in which the worlds follow each other. */
+export const ORDER = [0, 4, 1, 3, 2, 5];
 /** The road of a visit. Later visits are shorter, in a new order, and leave out what the last visit to that world ended on. */
 export function course(w, visit) {
   const W = WORLDS[w]; if (!visit) { W.used = W.first.slice(-2); return [...W.first, W.chase, W.finish]; } const p = W.pool.filter(f => !W.used?.includes(f)); for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }

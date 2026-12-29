@@ -15,7 +15,7 @@ export function envFrom(renderer, stops, spots) { // small lighting rig baked in
   const p = new THREE.PMREMGenerator(renderer), t = p.fromScene(s, .03).texture; p.dispose(); return t;
 }
 
-const L = (sun, sunI, dir, hemi, hemiI, envI, gobo, expo, sat, tint, trans = 1) => ({ sun, sunI, dir, hemi, hemiI, envI, gobo, expo, sat, tint, trans });
+export const L = (sun, sunI, dir, hemi, hemiI, envI, gobo, expo, sat, tint, trans = 1) => ({ sun, sunI, dir, hemi, hemiI, envI, gobo, expo, sat, tint, trans });
 export class Greenhouse {
   constructor(stage) {
     this.fog = new THREE.Fog(0xdde8e2, 50, 400); this.floorY = -6;
