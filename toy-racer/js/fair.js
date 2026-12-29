@@ -86,3 +86,5 @@ export const W5 = {
 /** The eight people of the fair, for other worlds to borrow. */
 export const folk = () => { landMaterials(); models(); return D.folk; };
 needs(W5, () => { playMaterials(); landMaterials(); models(); });
+/** The models of this world, for the sticker album. */
+export const toys = () => (models(), D);

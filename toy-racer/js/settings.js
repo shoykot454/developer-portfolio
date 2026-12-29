@@ -9,6 +9,7 @@ export const GROUPS = [
   ['Game', [
     ['map', 'First map', ['Garden', 'Fair', 'Creek', 'Kitchen', 'Playroom', 'Beach', 'Dhaka', 'Snow'], 0],
     ['race', 'Racing cars', ON, 0],
+    ['ghost', 'Race my ghost', ON, 0],
     ['words', 'Messages while driving', ON, 0],
     ['honk', 'Horn button', ON, 0]]],
   ['Steering strength', [

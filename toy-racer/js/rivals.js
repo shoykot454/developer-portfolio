@@ -8,7 +8,7 @@ import { balloons } from './rides.js';
 const PI = Math.PI, N = 2, PLACE = ['1st', '2nd', '3rd'], M4 = new THREE.Matrix4(), E = new THREE.Euler(0, 0, 0, 'YXZ'), Q = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), P = new THREE.Vector3();
 
 /** A little racing car in one mesh; forward is -z. */
-function racer(main, trim) {
+export function racer(main, trim) {
   const L = [], a = (g, c, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => L.push(paintG(g.rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z), c)), s = QUALITY.slim ? 4 : 6, cyl = (r, h, n = 20) => new THREE.CylinderGeometry(r, r, h, n);
   { const g = rbox(.62, .26, 1.62, .11, s + 4), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = clamp((-p.getZ(i) - .1) / .75, 0, 1); p.setX(i, p.getX(i) * (1 - .48 * k * k)); p.setY(i, p.getY(i) * (1 - .38 * k) - .03 * k); } g.computeVertexNormals(); a(g, main, 0, .30); }
   a(rbox(.17, .05, 1.2, .02, 4), trim, 0, .425, -.05); for (const q of [-1, 1]) { a(rbox(.17, .2, .72, .07, s), main, q * .36, .27, .14); a(rbox(.03, .05, .6, .012, 3), trim, q * .45, .30, .14); a(cyl(.045, .12, 14), 0xe8edf0, q * .13, .27, .84, PI / 2); }
@@ -17,7 +17,7 @@ function racer(main, trim) {
   for (const z of [-.55, .52]) a(cyl(.02, .9, 8), 0x9aa3ab, 0, .19, z, 0, 0, PI / 2); a(cyl(.13, .012, 26), 0xffffff, 0, .438, -.32);
   return mergeGeometries(L);
 }
-function wheel() {
+export function wheel() {
   const L = [], a = (g, c, x = 0) => L.push(paintG(g.rotateZ(PI / 2).translate(x, 0, 0), c)), n = QUALITY.slim ? 18 : 30; a(new THREE.CylinderGeometry(.20, .20, .19, n), 0x17181b); for (const s of [-1, 1]) { a(new THREE.CylinderGeometry(.115, .115, .02, n), 0xf2c230, s * .092); a(new THREE.CylinderGeometry(.035, .035, .03, 10), 0xe8edf0, s * .098); for (let i = 0; i < 5; i++) L.push(paintG(new THREE.BoxGeometry(.012, .15, .03).translate(s * .104, .05, 0).rotateX(i * PI * .4), 0x8a6410)); }
   for (let i = 0; i < 14; i++) L.push(paintG(new THREE.BoxGeometry(.19, .022, .035).translate(0, .205, 0).rotateX(i / 14 * PI * 2), 0x0c0d0f)); return mergeGeometries(L);
 }

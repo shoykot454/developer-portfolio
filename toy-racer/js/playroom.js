@@ -115,3 +115,5 @@ export const W3 = {
     const x = b.x, D0 = b.d, y = b.y, s = pick([-1, 1]); b.deck({ len: 52, hw: 3.3, n: 4, mat: 'wood2' }); [[1.2, 18, 1.5, 0], [-1.4, 27, 1.6, 1], [1.0, 37, 1.5, 2]].forEach(([q, d, r, c], i) => { b.spill(x + s * q, D0 + d, r, y + .035, TOY[[1, 0, 3][i]]); }); const pot = (X, d, c) => { toy(b, D.pot, X, y + .75, d); toy(b, paintG(new THREE.CylinderGeometry(.68, .68, .04, 26), c), X, y + 1.44, d); b.ob({ x: X, d, r: .78, y0: y, y1: y + 1.5 }); }; pot(x + s * 2.6, D0 + 21, TOY[1]); pot(x - s * 2.7, D0 + 30, TOY[0]); pot(x + s * 2.6, D0 + 40, TOY[3]); b.L([D0 + 5, x], [D0 + 15, x - s * 1.2], [D0 + 21, x - s * 1.2], [D0 + 28, x + s * 1.2], [D0 + 33, x + s * 1.2], [D0 + 39, x - s * 1.2], [D0 + 43, x - s * 1.2], [D0 + 52, x]); b.coins(3, D0 + 16, D0 + 20, x - s * 1.2); b.coins(3, D0 + 27, D0 + 32, x + s * 1.2); b.coins(2, D0 + 38, D0 + 41, x - s * 1.2); b.d += 52; },
 };
 const toyBox = (b, x, y, d, w, h, l, c) => b.add('toy', paintG(new THREE.BoxGeometry(w, h, l), c).translate(x, y, -d));
+/** The toys of this world, for the sticker album. */
+export const toys = () => D;

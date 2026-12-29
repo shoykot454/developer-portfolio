@@ -163,7 +163,7 @@ function grainy(s) {
     uniform mediump sampler2DArray uSurf; varying float vS; varying vec3 vSP, vSN;
     const vec4 KA[${KIND.length}] = vec4[](${KIND.map((k, i) => `vec4(${f(k[0])},${f(k[1])},${f(k[2])},${f(LAYER[i])})`)}); const vec3 KB[${KIND.length}] = vec3[](${KIND.map(k => `vec3(${f(k[3])},${f(k[4])},${f(k[5])})`)});`)
     .replace('#include <color_fragment>', `#include <color_fragment>
-    int kS = int(vS + .5); vec4 kA = KA[kS]; vec3 kB = KB[kS]; vec3 kP = vSP*kA.x, kW = abs(normalize(vSN)); float kFar = smoothstep(46., 9., vViewPosition.z);
+    int kS = int(vS + .5); vec4 kA = KA[kS]; vec3 kB = KB[kS]; vec3 kP = vSP*kA.x, kW = abs(normalize(vSN + vec3(0., 1e-5, 0.))); float kFar = smoothstep(46., 9., vViewPosition.z);
     ${SLIM ? 'vec2 kT = texture(uSurf, vec3(kW.y > max(kW.x, kW.z) ? kP.xz : kW.x > kW.z ? kP.zy : kP.xy, kA.w)).rg;' : 'kW = pow(kW, vec3(6.)); kW /= kW.x + kW.y + kW.z; vec2 kT = texture(uSurf, vec3(kP.zy, kA.w)).rg*kW.x + texture(uSurf, vec3(kP.xz, kA.w)).rg*kW.y + texture(uSurf, vec3(kP.xy, kA.w)).rg*kW.z;'}
     diffuseColor.rgb *= clamp(1. + (kT.r - .5)*2.*kA.y*(.35 + .65*kFar), .25, 1.8);
     if (kS == 10) { float kN = saturate(dot(normalize(vNormal), normalize(vViewPosition))); diffuseColor.rgb = mix(diffuseColor.rgb*.30, pow(diffuseColor.rgb, vec3(.72))*1.25, smoothstep(.25, .95, kN)); }`)
@@ -171,7 +171,7 @@ function grainy(s) {
     .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = kB.y;')
     .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= kB.z;\n#endif');
   if (!SLIM) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-    if (kFar > 0.) { vec3 kX = dFdx(-vViewPosition), kY = dFdy(-vViewPosition), kR1 = cross(kY, normal), kR2 = cross(normal, kX); float kD = dot(kX, kR1), kH = kT.g*kA.z*kFar; vec3 kG = sign(kD)*(dFdx(kH)*kR1 + dFdy(kH)*kR2); normal = normalize(abs(kD)*normal - clamp(kG, -abs(kD)*1.2, abs(kD)*1.2)); }`);
+    if (kFar > 0.) { vec3 kX = dFdx(-vViewPosition), kY = dFdy(-vViewPosition), kR1 = cross(kY, normal), kR2 = cross(normal, kX); float kD = dot(kX, kR1), kH = kT.g*kA.z*kFar; vec3 kG = sign(kD)*(dFdx(kH)*kR1 + dFdy(kH)*kR2); if (abs(kD) > 1e-12) normal = normalize(normal - clamp(kG/abs(kD), -1.2, 1.2)); }`);
 }
 export const MAT = {};
 const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = ANISO; return t; };

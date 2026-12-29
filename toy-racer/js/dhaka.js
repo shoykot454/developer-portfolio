@@ -105,3 +105,5 @@ export const W7 = {
   gap(b) { const x = b.x; leap(b, (d0, len) => road(b, len, { d0 }), (d0, len, y) => { road(b, len, { d0, y }); for (const s of [-1, 1]) { put(b, D.fence, x + s * 3.1, y, d0 + .7, 0, .7); put(b, D.cone, x + s * 2.7, y, d0 + 3, 0, .7); } }, { h: 1.0, drop: .1, tail: 24 }); },
 };
 needs(W7, () => { playMaterials(); landMaterials(); materials(); models(); });
+/** The models of this world, for the sticker album. */
+export const toys = () => (models(), D);

@@ -82,3 +82,5 @@ export const W4 = {
     const x = b.x, D0 = b.d, y = b.y, s = pick([-1, 1]); deck(b, 58); [[24, s], [44, -s]].forEach(([q, k]) => { const m = put(b, D.pin, x + k * 1.9, y + .5, D0 + q, 0, .8), o = b.ob({ x: x + k * 1.0, d: D0 + q, r: .62, y0: y, y1: y + 1.0 }), o2 = b.ob({ x: x + k * 2.5, d: D0 + q, r: .7, y0: y, y1: y + 1.0 }); whole(m, o, o2); o.upd = (_, car) => { const e = clamp((D0 + q - car.d - 4) / 30, 0, 1) * 5; o.d = o2.d = D0 + q + e; m.position.z = -(D0 + q + e); m.rotation.x = e / .5; }; }); b.L([D0 + 5, x], [D0 + 17, x - s * 1.6], [D0 + 27, x - s * 1.6], [D0 + 37, x + s * 1.6], [D0 + 47, x + s * 1.6], [D0 + 58, x]); b.coins(3, D0 + 20, D0 + 26, x - s * 1.6); b.coins(3, D0 + 40, D0 + 46, x + s * 1.6); b.d += 58; },
 };
 needs(W4, () => { playMaterials(); landMaterials(); models(); });
+/** The models of this world, for the sticker album. */
+export const toys = () => (models(), D);

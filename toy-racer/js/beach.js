@@ -66,3 +66,5 @@ export const W6 = {
   surf(b) { const x = b.x; leap(b, (d0, len) => road(b, len, { d0 }), (d0, len, y) => { road(b, len, { d0, y }); [[-1, 3, 0], [1, 6, 1], [-1, 12, 2]].forEach(([s, q, i]) => put(b, D.surfs[i], x + s * 4.6, y + 1.7, d0 + q, rr(-.5, .5), .95)); }, { h: 1.0, drop: .1, tail: 24 }); },
 };
 needs(W6, () => { playMaterials(); landMaterials(); models(); });
+/** The models of this world, for the sticker album. */
+export const toys = () => (models(), D);

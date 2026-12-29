@@ -61,7 +61,7 @@ function weave() { const c = document.createElement('canvas'); c.width = c.heigh
 /** Builds one of the cars in the garage (see vehicles.js); the blue buggy is made here. */
 export function buildCar(kind = 'buggy') {
   const P = (o, mud = 1) => patch(new THREE.MeshPhysicalMaterial({ envMapIntensity: 1.35, ...o }), { mud });
-  const pt = kind === 'buggy' ? paint() : [], wv = weave();
+  const buggy = kind === 'buggy' || kind === 'gold', pt = kind === 'buggy' ? paint() : [], wv = weave();
   const M = {
     body: P({ map: pt[0] ?? null, bumpMap: pt[1] ?? null, bumpScale: 1.6, roughness: .32, clearcoat: 1, clearcoatRoughness: .07 }),
     red: P({ color: 0xd3101c, roughness: .3, clearcoat: .8 }), chrome: P({ color: 0xe8edf0, metalness: 1, roughness: .16 }),
@@ -71,6 +71,7 @@ export function buildCar(kind = 'buggy') {
     skin: P({ color: 0xe2b48e, roughness: .6 }, 0), vest: P({ color: 0xd0151a, roughness: .8, bumpMap: wv, bumpScale: 1.5 }, 0), shirt: P({ color: 0xefe6d6, roughness: .9, bumpMap: wv, bumpScale: 1.5 }, 0), hair: P({ color: 0x3a2010, roughness: .7 }, 0), strap: P({ color: 0x3b2a1c, roughness: .65 }, 0),
     teal: P({ color: 0x0f8fd0, roughness: .8, bumpMap: wv, bumpScale: 1.2 }, 0), lime: P({ color: 0x2fc45a, roughness: .8, bumpMap: wv, bumpScale: 1.2 }, 0),
   };
+  if (kind === 'gold') { Object.assign(M.body, { metalness: 1, roughness: .2, clearcoat: .6, envMapIntensity: 1.7 }); M.body.color.set(0xffb52e); M.red.color.set(0x14161c); M.chrome.color.set(0xffd98a); }
   const bucket = new Map(), m4 = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion();
   const add = (list, mat, g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) => {
     g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
@@ -82,8 +83,8 @@ export function buildCar(kind = 'buggy') {
   const cyl = (r1, r2, h, n = 24) => new THREE.CylinderGeometry(r1, r2, h, n), sph = (r, a = 20, b = 14) => new THREE.SphereGeometry(r, a, b), PI = Math.PI;
   const A = (mat, g, ...t) => add(bucket, mat, g, ...t);
 
-  const spec = kind === 'buggy' ? { seat: [0, .5, .12], hc: .35, wheels: [-.53, .53].flatMap(z => [-1, 1].map(s => [s * .425, z, .212, z < 0, 'tyre', 1])) } : BUILD[kind]({ M, P, A, tube, cyl, sph, bake, add });
-  if (kind === 'buggy') {
+  const spec = buggy ? { seat: [0, .5, .12], hc: .35, wheels: [-.53, .53].flatMap(z => [-1, 1].map(s => [s * .425, z, .212, z < 0, 'tyre', 1])) } : BUILD[kind]({ M, P, A, tube, cyl, sph, bake, add });
+  if (buggy) {
   const bg = bodyGeometry(), top = (x, z) => { const p = bg.attributes.position; let k = 0, e = 9; for (let i = 0; i < p.count; i++) { if (p.getY(i) < .34) continue; const d = Math.hypot(p.getX(i) - x, p.getZ(i) - z); if (d < e) { e = d; k = i; } } return p.getY(k); };
   A(M.body, bg.clone());
   // plate, badge, boot handle and hinges, lamp rims, filler cap, wing mirrors
@@ -126,7 +127,7 @@ export function buildCar(kind = 'buggy') {
   const body = bake(bucket); if (spec.extra) body.add(...spec.extra);
 
   // antenna with a red ball, bends as the car accelerates
-  const ant = new THREE.Group(); ant.position.set(.33, .56, .30); if (kind === 'buggy') body.add(ant); const aseg = []; let par = ant; ant.visible = kind === 'buggy';
+  const ant = new THREE.Group(); ant.position.set(.33, .56, .30); if (buggy) body.add(ant); const aseg = []; let par = ant; ant.visible = buggy;
   for (let i = 0; i < 6; i++) { const s = new THREE.Group(); s.position.y = i ? .085 : 0; const m = new THREE.Mesh(cyl(.0075, .0085, .088, 7).translate(0, .043, 0), M.black); m.castShadow = true; s.add(m); par.add(s); par = s; aseg.push(s); }
   const ball = new THREE.Mesh(sph(.036), M.red); ball.position.y = .1; ball.castShadow = true; par.add(ball);
 
@@ -164,7 +165,7 @@ export function buildCar(kind = 'buggy') {
     const leg = new THREE.Group(); leg.position.set(s * .045, .05, 0); const l = new THREE.Mesh(new THREE.CapsuleGeometry(.032, .17, 5, 10).translate(0, -.1, 0), M.skin), f = new THREE.Mesh(sph(.036, 12, 10).translate(0, -.225, -.02), M.black); l.castShadow = f.castShadow = true; leg.add(l, f); leg.rotation.x = 1.45; driver.add(leg); limbs.push(leg);
   }
   const root = new THREE.Group(), tilt = new THREE.Group(); root.rotation.order = 'YXZ'; tilt.add(body, driver, ...wheels); root.add(tilt);
-  return { kind, mats: { rim: M.rim, body: M.body, main: spec.main ?? [] }, seat: spec.seat, hc: spec.hc, arm: spec.arm ?? 1.25, leg: spec.legs?.[0] ?? 1.45, anim: spec.anim, root, tilt, body, wheels, driver, limbs, aseg, ax: 0, az: 0, avx: 0, avz: 0 };
+  return { kind, mats: { rim: M.rim, body: M.body, main: spec.main ?? (kind === 'gold' ? [M.body] : []) }, seat: spec.seat, hc: spec.hc, arm: spec.arm ?? 1.25, leg: spec.legs?.[0] ?? 1.45, anim: spec.anim, root, tilt, body, wheels, driver, limbs, aseg, ax: 0, az: 0, avx: 0, avz: 0 };
 }
 
 /** Two tread ribbons that follow the rear wheels. */

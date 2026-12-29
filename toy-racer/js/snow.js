@@ -89,3 +89,5 @@ export const W8 = {
   jump(b) { const x = b.x; leap(b, (d0, len) => road(b, len, { d0 }), (d0, len, y) => { road(b, len, { d0, y }); for (const s of [-1, 1]) for (const q of [2, 8, 14]) put(b, D.firs[1], x + s * 5.4, b.fy + .6, d0 + q, rnd() * 6, .62, MAT.toyS); }, { h: 1.0, drop: .1, tail: 24 }); },
 };
 needs(W8, () => { playMaterials(); landMaterials(); materials(); models(); });
+/** The models of this world, for the sticker album. */
+export const toys = () => (models(), D);

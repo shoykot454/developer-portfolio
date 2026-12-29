@@ -10,6 +10,7 @@ export const CARS = [
   { id: 'rickshaw', name: 'Rickshaw', price: 60, text: 'Pulls in stars from further away', perk: { magnet: 1.9 }, snd: { g: .12, f: 1.5, bell: 1 } },
   { id: 'cng', name: 'CNG', price: 150, text: 'Turns faster than the others', perk: { turn: 1.3 }, snd: { g: 1.05, f: 1.45 } },
   { id: 'truck', name: 'Painted truck', price: 300, text: 'Gives you one extra life', perk: { lives: 1 }, snd: { g: 1.5, f: .58 } },
+  { id: 'gold', name: 'Gold buggy', price: 0, album: 1, text: 'Extra life, sharp turns, star magnet', perk: { lives: 1, turn: 1.2, magnet: 1.6 }, snd: { g: 1.1, f: 1.12 } },
 ];
 
 export function rbox(w, h, d, r, s = 6) { // box with rounded edges
