@@ -27,12 +27,12 @@ export class Sound {
   drive(v, air, kind, active, skid = 0, spray = 0) {
     if (!this.c) return; const t = this.c.currentTime, S = (p, x, k = .06) => p.setTargetAtTime(x, t, k), n = v / 15, dt = Math.min(.1, t - (this.lt ?? t)); this.lt = t;
     const E = this.eng ?? { g: 1, f: 1 }, up = air && active; if (up && !this.up) this.ut = t; this.up = up; const since = up ? t - this.ut : 0;
-    const lo = (39 + 9 * n) * E.f * (1 + .012 * Math.sin(t * 2.3) + .008 * Math.sin(t * 7.1)), hi = (since < .3 ? 212 : 212 - Math.min(48, (since - .3) * 55)) * E.f;
-    S(this.eg.gain, active ? .30 * E.g * this.ev : 0, .1); S(this.ef.frequency, up ? 3400 : 1500 + 900 * n, .08);
+    const tb = this.boost || 0, lo = (39 + 9 * n) * E.f * (1 + .14 * tb) * (1 + .012 * Math.sin(t * 2.3) + .008 * Math.sin(t * 7.1)), hi = (since < .3 ? 212 : 212 - Math.min(48, (since - .3) * 55)) * E.f;
+    S(this.eg.gain, active ? .30 * E.g * this.ev * (1 + .5 * tb) : 0, .1); S(this.ef.frequency, up ? 3400 : 1500 + 900 * n + 1300 * tb, .08);
     for (const g of this.ga) { S(g.o.frequency, up ? lo * 2.4 : lo, up ? .12 : .05); S(g.g.gain, up ? .02 : .17, up ? .05 : .04); }
     for (const g of this.gb) { S(g.o.frequency, up ? hi : lo * 4.9, up ? .09 : .05); S(g.g.gain, up ? .15 : .055, up ? .07 : .04); }
     const K = { wood: [520, .10, .004], soil: [480, .13, .024], leaf: [1500, .10, .075], stone: [560, .12, .008], pipe: [330, .17, .004], metal: [900, .17, .02], water: [1300, .24, .09], wet: [1000, .20, .06] }[kind] || [600, .16, .01], on = active && !air;
-    S(this.road.b.frequency, K[0]); S(this.road.g.gain, on ? K[1] * n * .8 : 0, on ? .05 : .02); S(this.grit.g.gain, on ? K[2] * n : 0, .04); S(this.wind.g.gain, active ? .035 * n * (air ? 1.6 : 1) : .008);
+    S(this.road.b.frequency, K[0]); S(this.road.g.gain, on ? K[1] * n * .8 : 0, on ? .05 : .02); S(this.grit.g.gain, on ? K[2] * n : 0, .04); S(this.wind.g.gain, active ? .035 * n * (air ? 1.6 : 1) + .05 * tb : .008);
     S(this.echo.gain, kind === 'pipe' && !air ? .9 : 0, .12); S(this.spray.g.gain, spray * .34, .1);
     const k = on && !/soil|leaf|water/.test(kind) ? Math.max(0, skid) : 0; S(this.sq.gain, k * .055, k ? .03 : .06); for (const o of this.so) S(o.frequency, (830 + 110 * k) * o.r, .15);
     if (on) { this.run = (this.run || 0) + v * dt; const L = { wood: 3.1, stone: 2.2, metal: 4 }[kind]; if (L && this.run > L) { this.run = Math.random() * .5; const g = .12 * n * (.6 + Math.random() * .6); this.knock(g, 0); this.knock(g * .8, 1.05 / Math.max(6, v)); } // both axles cross a board joint
@@ -56,6 +56,7 @@ export class Sound {
   buy() { [659, 784, 988, 1319].forEach((f, i) => this.tone(f, f, .22, .14, 'triangle', i * .08)); }
   dodge() { this.noise(2400, .22, .22, 'bandpass', 1); this.tone(660, 1320, .16, .1, 'triangle', .05); }
   prize() { [784, 1175, 1568].forEach((f, i) => { this.tone(f, f, .18, .12, 'triangle', i * .06); this.tone(f * 2, f * 2, .25, .03, 'sine', i * .06); }); this.noise(5200, .10, .10, 'highpass', .6); }
+  turbo() { this.tone(70, 260, .55, .22, 'sawtooth'); this.tone(140, 620, .5, .07, 'triangle'); for (let i = 0; i < 5; i++) this.noise(700 + i * 900, .16, .16 + i * .03, 'bandpass', .8, i * .07); this.noise(2600, .9, .22, 'bandpass', .5, .34); [988, 1319, 1976].forEach((f, i) => this.tone(f, f, .2, .09, 'triangle', i * .05)); }
   pop() { this.tone(520, 1500, .10, .22, 'sine'); this.noise(2600, .16, .35, 'bandpass', .7, .02); this.tone(900, 300, .25, .08, 'triangle', .06); }
   close() { this.noise(900, .10, .16, 'bandpass', 1.2); this.noise(1700, .22, .24, 'bandpass', 1.1, .05); this.tone(1320, 1760, .10, .07, 'triangle', .12); }
   strike(k) { this.noise(k === 'vacuum' ? 500 : 420, .22, .75); this.tone(k === 'hen' ? 300 : 170, 55, .2, .5); }

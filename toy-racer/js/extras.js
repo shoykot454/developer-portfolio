@@ -4,7 +4,7 @@ import { G } from './props.js';
 const PI = Math.PI, V3 = THREE.Vector3;
 
 // ------------------------------------------------------------ prize capsules, like the ones from a toy machine
-export const PRIZES = { shield: { name: 'Shield', note: 'saves you once', color: 0x1f6cff }, magnet: { name: 'Magnet', note: 'pulls in stars', color: 0xe3202b, time: 10 }, double: { name: 'Double stars', note: 'every star counts twice', color: 0xffb400, time: 14 } };
+export const PRIZES = { shield: { name: 'Shield', note: 'saves you once', color: 0x1f6cff }, magnet: { name: 'Magnet', note: 'pulls in stars', color: 0xe3202b, time: 10 }, double: { name: 'Double stars', note: 'every star counts twice', color: 0xffb400, time: 14 }, turbo: { name: 'Turbo', note: 'hold on!', color: 0xff8a00, time: 4 } };
 let parts;
 function build() {
   const P = o => patch(new THREE.MeshPhysicalMaterial({ roughness: .22, clearcoat: 1, clearcoatRoughness: .05, envMapIntensity: 1.2, ...o })), S = new THREE.Shape();
