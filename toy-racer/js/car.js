@@ -168,34 +168,42 @@ export function buildCar(kind = 'buggy') {
 /** Two tread ribbons that follow the rear wheels. */
 export class Tracks {
   constructor(scene) {
-    this.N = 150; const n = this.N * 4; this.g = new THREE.BufferGeometry();
-    for (const [k, s] of [['position', 3], ['uv', 2], ['aA', 1]]) this.g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * s), s).setUsage(THREE.DynamicDrawUsage));
+    this.N = 150; const n = this.N * 4; this.soil = { col: [.05, .02, .01], kind: 0 }; this.g = new THREE.BufferGeometry();
+    for (const [k, s] of [['position', 3], ['uv', 2], ['aA', 1], ['aC', 4]]) this.g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * s), s).setUsage(THREE.DynamicDrawUsage));
     const id = []; for (let i = 0; i < this.N - 1; i++) for (const o of [0, 2]) { const a = i * 4 + o; id.push(a, a + 1, a + 4, a + 4, a + 1, a + 5); } this.g.setIndex(id);
     const c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 64, 64);
     x.fillStyle = '#8f8f8f'; x.fillRect(4, 0, 56, 64); x.fillStyle = '#f4f4f4'; for (const [a, w] of [[4, 9], [17, 13], [34, 13], [51, 9]]) x.fillRect(a, 0, w, 64); x.fillStyle = 'rgba(70,70,70,.75)'; for (let i = 0; i < 8; i++) { x.fillRect(4, i * 8 + 1, 9, 2); x.fillRect(51, i * 8 + 5, 9, 2); if (i % 2) { x.fillRect(17, i * 8 + 3, 13, 2); x.fillRect(34, i * 8, 13, 2); } } // ribs along the tyre, small blocks across
     const t = new THREE.CanvasTexture(c); t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
-    this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { t: { value: t }, col: { value: new THREE.Color(.045, .016, .007) } },
-      vertexShader: 'attribute float aA; varying vec2 u; varying float a; void main(){ u=uv; a=aA; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: 'uniform sampler2D t; uniform vec3 col; varying vec2 u; varying float a; void main(){ float k=texture2D(t,u).r; gl_FragColor=vec4(col, a*k*smoothstep(0.,.1,u.x)*smoothstep(1.,.9,u.x)); }' });
+    this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { t: { value: t }, lum: { value: 1 } },
+      vertexShader: 'attribute float aA; attribute vec4 aC; varying vec2 u; varying float a; varying vec4 c; void main(){ u=uv; a=aA; c=aC; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      // aC.w: 0 a dry print, 1 mud or paint carried on the wheels, 2 water
+      fragmentShader: `uniform sampler2D t; uniform float lum; varying vec2 u; varying float a; varying vec4 c;
+        float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+        void main(){ float k=texture2D(t,u).r, e=smoothstep(0.,.1,u.x)*smoothstep(1.,.9,u.x), b=n(u*vec2(7.,9.))*.55+n(u*vec2(17.,23.))*.45;
+          if(c.w<.5){ gl_FragColor=vec4(c.rgb*lum,a*k*e); return; }
+          if(c.w<1.5){ float q=.10*(n(u*vec2(1.5,5.))-.4), w=smoothstep(q-.02,q+.12,u.x)*smoothstep(1.02-q,.88-q,u.x), cov=smoothstep(1.02-a*1.15,1.18-a*.95,b*.72+k*.42), rim=smoothstep(.22,.06,u.x)+smoothstep(.78,.94,u.x); gl_FragColor=vec4(c.rgb*lum*(.45+.95*k*b+1.1*rim*b*b),w*min(1.,cov*1.25)*min(1.,a*2.5)); return; }
+          gl_FragColor=vec4(c.rgb*lum,e*smoothstep(.75-a*.8,1.05-a*.55,b*.6+k*.45)*.46*min(1.,a*2.)); }` });
     this.mesh = new THREE.Mesh(this.g, this.m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 2; scene.add(this.mesh); this.reset();
   }
   reset() { this.pts = []; this.v = 0; this.last = null; this.g.attributes.aA.array.fill(0); this.g.attributes.aA.needsUpdate = true; }
-  update(x, d, h, ground, on, strength) {
+  /** Moves every mark, for the change of world in the tunnel. */
+  shift(dx, dy, dd) { for (const p of this.pts) if (p) for (let k = 0; k < 4; k++) { p[0][k * 4] += dx; p[0][k * 4 + 1] += dy; p[0][k * 4 + 2] += dd; } if (this.last) { this.last[0] += dx; this.last[1] -= dd; } }
+  update(x, d, h, ground, on, strength, ink = this.soil) {
     if (!this.last || Math.hypot(x - this.last[0], d - this.last[1]) > .24) { if (this.last) this.v += .24 * 2.6; this.last = [x, d]; this.pts.push(null); if (this.pts.length > this.N) this.pts.shift(); }
     const row = [], c = Math.cos(h), s = Math.sin(h);
     for (const o of [-.51, -.34, .34, .51]) { const px = x + o * c - s * .5, pd = d - o * s - c * .5, y = ground(px, pd); row.push(px, (y ?? -99) + .012, -pd, on && y != null ? strength : 0); }
-    if (!this.pts.length) this.pts.push(null); this.pts[this.pts.length - 1] = [row, this.v + (this.last ? Math.hypot(x - this.last[0], d - this.last[1]) * 2.6 : 0)];
-    const P = this.g.attributes.position.array, Q = this.g.attributes.uv.array, A = this.g.attributes.aA.array, n = this.pts.length; let lastRow = null;
+    if (!this.pts.length) this.pts.push(null); this.pts[this.pts.length - 1] = [row, this.v + (this.last ? Math.hypot(x - this.last[0], d - this.last[1]) * 2.6 : 0), ink.col, ink.kind];
+    const P = this.g.attributes.position.array, Q = this.g.attributes.uv.array, A = this.g.attributes.aA.array, K = this.g.attributes.aC.array, n = this.pts.length; let lastRow = null;
     for (let i = 0; i < this.N; i++) { const p = this.pts[Math.min(i, n - 1)], edge = Math.min(1, i / 24);
       for (let k = 0; k < 4; k++) { const j = i * 4 + k; let y = p[0][k * 4 + 1], a = p[0][k * 4 + 3]; if (y < -50) { y = lastRow ? P[(j - 4) * 3 + 1] : 0; a = 0; }
-        P[j * 3] = p[0][k * 4]; P[j * 3 + 1] = y; P[j * 3 + 2] = p[0][k * 4 + 2]; Q[j * 2] = k % 2; Q[j * 2 + 1] = p[1]; A[j] = a * edge; } lastRow = p; }
+        P[j * 3] = p[0][k * 4]; P[j * 3 + 1] = y; P[j * 3 + 2] = p[0][k * 4 + 2]; Q[j * 2] = k % 2; Q[j * 2 + 1] = p[1]; A[j] = a * edge; K[j * 4] = p[2][0]; K[j * 4 + 1] = p[2][1]; K[j * 4 + 2] = p[2][2]; K[j * 4 + 3] = p[3]; } lastRow = p; }
     for (const k in this.g.attributes) this.g.attributes[k].needsUpdate = true;
   }
 }
 
 /** Dirt, dust, water spray, smoke and leaf bits. */
 export class Particles {
-  constructor(scene, n = 420) {
+  constructor(scene, n = 1100) {
     this.n = n; this.i = 0; this.p = Array.from({ length: n }, () => ({ life: 0 })); this.g = new THREE.BufferGeometry();
     this.g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); this.g.setAttribute('c', new THREE.BufferAttribute(new Float32Array(n * 4), 4)); this.g.setAttribute('s', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
     this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { h: { value: 900 } },
@@ -204,11 +212,12 @@ export class Particles {
       fragmentShader: `varying vec4 k; varying float f,q; void main(){ vec2 p=gl_PointCoord*2.-1.; float r=dot(p,p); if(r>1.) discard;
         if(f>1.5){ float a=q*3.; p=mat2(cos(a),-sin(a),sin(a),cos(a))*p; float g=max(0.,1.-abs(p.x))*max(0.,1.-abs(p.y)); g=pow(g,7.)+.55*pow(max(0.,1.-abs(p.x)*9.)*(1.-r),2.)+.55*pow(max(0.,1.-abs(p.y)*9.)*(1.-r),2.); gl_FragColor=vec4(k.rgb*1.5+.35,min(1.,g*1.5)*k.a); return; }
         if(f<.25){ float a=atan(p.y,p.x)+q*40.; float e=.62+.16*sin(a*2.+q*9.)+.10*sin(a*3.+q*31.)+.06*sin(a*7.+q*17.); float d=sqrt(r)/e; if(d>1.) discard; vec2 n=p/e+.35*vec2(sin(a*3.),cos(a*4.)); float l=.55+.65*clamp(-n.y*.8-n.x*.5+.25,0.,1.); gl_FragColor=vec4(k.rgb*l*(.7+.6*q),k.a*smoothstep(1.,.86,d)); return; }
-        if(f<.9){ float e=smoothstep(.25,.95,r), hi=smoothstep(.16,.04,dot(p-vec2(-.32,-.38),p-vec2(-.32,-.38))); gl_FragColor=vec4(k.rgb*(.55+.55*max(0.,p.y))+hi,(.16+.50*e*(.45+.55*max(0.,p.y+.3))+hi*.9)*smoothstep(1.,.86,r)*min(1.,k.a*1.25)); return; }
+        if(f<.9){ float e=smoothstep(.25,.95,r), hi=smoothstep(.16,.04,dot(p-vec2(-.32,-.38),p-vec2(-.32,-.38))); hi*=min(1.,.12+dot(k.rgb,vec3(.5))); gl_FragColor=vec4(k.rgb*(.55+.55*max(0.,p.y))+hi,(.16+.50*e*(.45+.55*max(0.,p.y+.3))+hi*.9)*smoothstep(1.,.86,r)*min(1.,k.a*1.25)); return; }
         float a=mix(smoothstep(1.,.7,r),(1.-r)*(1.-r),f), l=mix(.65+.5*(-p.y-p.x*.6)*.7,1.,f); gl_FragColor=vec4(k.rgb*l,k.a*a); }` });
     this.o = new THREE.Points(this.g, this.m); this.o.frustumCulled = false; this.o.renderOrder = 4; scene.add(this.o);
   }
   emit(x, y, z, vx, vy, vz, size, life, col, a = 1, soft = 0, grav = 14, grow = 0) { const p = this.p[this.i = (this.i + 1) % this.n]; Object.assign(p, { x, y, z, vx, vy, vz, size, life, max: life, col, a, soft, grav, grow }); }
+  shift(dx, dy, dd) { for (const p of this.p) if (p.life > 0) { p.x += dx; p.y += dy; p.z += dd; } }
   update(dt, h) {
     this.m.uniforms.h.value = h; const P = this.g.attributes.position.array, C = this.g.attributes.c.array, S = this.g.attributes.s.array;
     this.p.forEach((p, i) => { if (p.life > 0) { p.life -= dt; p.vy -= p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.size += p.grow * dt; const t = Math.max(0, p.life / p.max); P[i * 3] = p.x; P[i * 3 + 1] = p.y; P[i * 3 + 2] = p.z; C.set(p.col, i * 4); C[i * 4 + 3] = p.a * Math.min(1, t * 2.2); S[i * 2] = p.size; S[i * 2 + 1] = p.soft; } else S[i * 2] = 0; });

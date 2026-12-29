@@ -2,17 +2,13 @@
 const ON = ['On', 'Off'], reduced = matchMedia('(prefers-reduced-motion:reduce)').matches, touch = matchMedia('(pointer:coarse)').matches;
 export const GROUPS = [
   ['How to steer', [
-    ['wheel', 'Steering wheel', ['Show', 'Hide'], touch ? 0 : 1],
     ['tilt', 'Gyro (tilt the phone)', ON, touch ? 0 : 1],
     ['finger', 'Finger (drag on screen)', ON, 0]]],
   ['Auto mode', [
     ['auto', 'Let the computer drive', ON, 1]]],
   ['Steering strength', [
-    ['turn', 'Finger and wheel strength', ['Low', 'Medium', 'High'], 1],
+    ['turn', 'Finger strength', ['Low', 'Medium', 'High'], 1],
     ['gyro', 'Gyro strength', ['Low', 'Medium', 'High'], 1]]],
-  ['Wheel on screen', [
-    ['wpos', 'Position', ['Left', 'Middle', 'Right'], 1],
-    ['wsize', 'Size', ['Small', 'Medium', 'Large'], 1]]],
   ['Sound', [
     ['vol', 'Game volume', ['Off', 'Low', 'Medium', 'Loud'], 3],
     ['engine', 'Engine volume', ['Off', 'Low', 'Full'], 2]]],
@@ -41,7 +37,7 @@ export class Settings {
     for (const b of this.row[k].querySelectorAll('button')) b.setAttribute('aria-pressed', +b.dataset.i === this.v[k]);
     // choices that belong to a way of steering are only shown while it is on
     const show = (r, on) => { if (this.row[r]) this.row[r].hidden = !on; }, on = q => this.v[q] === 0;
-    show('wpos', on('wheel')); show('wsize', on('wheel')); show('gyro', on('tilt')); show('turn', on('wheel') || on('finger')); for (const h of this.heads ?? []) h.h.hidden = h.rows.every(r => this.row[r]?.hidden);
+    show('gyro', on('tilt')); show('turn', on('finger')); for (const h of this.heads ?? []) h.h.hidden = h.rows.every(r => this.row[r]?.hidden);
   }
   /** keep = false changes it for this visit only. */
   set(k, i, byPlayer = false, keep = true) { this.v[k] = i; if (keep) this.store.set(k, i + 1); this.mark(k); this.apply(k, i, byPlayer); }

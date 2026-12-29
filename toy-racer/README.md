@@ -2,8 +2,10 @@
 
 A 3D toy-car runner built with three.js. No build step: serve this folder over HTTP and open `index.html`.
 
-- Steer: drag left/right, turn the on-screen wheel, tilt the phone, or use arrow keys / A D. Wheel and tilt (`js/steer.js`) are chosen on the settings page, listed in `js/settings.js`. Tilt needs HTTPS and the viewer's permission; on claude.ai it also needs the `motion` capability and works in a browser, not in the Claude app. A Gyro button sits on the start and pause screens. Phones without a gyroscope steer by gravity (`devicemotion`). `P` or `Esc` pauses.
-- `js/track.js` holds the course modules (`W1` greenhouse, `W2` creek). Add a function there and list it in `WORLDS` to add a set piece.
+- Steer: drag left/right, tilt the phone, or use arrow keys / A D. Both (tilt is in `js/steer.js`) are switched on the settings page, listed in `js/settings.js`. Tilt needs HTTPS and the viewer's permission; on claude.ai it also needs the `motion` capability and works in a browser, not in the Claude app. A Gyro button sits on the start and pause screens. Phones without a gyroscope steer by gravity (`devicemotion`). `P` or `Esc` pauses.
+- `js/track.js` holds the course modules (`W1` greenhouse, `W2` creek); `js/playroom.js` holds the third world, a playroom, with its scenery, toys and modules (`W3`). A function added there joins the pool that later visits draw from.
+- The run never ends and never stops: stage n is world n mod 3, and every visit to a world has another light (`looks`: day, sunset, night) and another choice of road pieces (`course()`). Each course ends half way through a play tunnel (`js/gate.js`) and the next begins half way through the same one. `ahead()` in `js/main.js` builds the next road bit by bit while the car drives, and `cross()` swaps the worlds in one frame inside the tunnel. All worlds are built and drawn once on the loading screen.
+- Wheels throw up water, mud or paint (`spatter()`, `fling()`) and carry it on to the next stretch of road as fading tyre marks (`coat` in `js/main.js`, `Tracks` in `js/car.js`).
 - `js/scenery.js` surroundings, `js/car.js` car, driver, tracks and particles, `js/core.js` materials and post-processing, `js/audio.js` synthesised sound.
 - `js/vehicles.js` the garage: `CARS` lists price, perk and engine sound; the rickshaw, CNG and truck are modelled there (the first car is in `js/car.js`). Stars, owned cars and the chosen car are kept in `localStorage`.
 - `js/driver.js` Auto mode: the computer drives like a skilled person, with a short reaction time, separate hand corrections and a wander that shrinks near danger. The Auto button and the settings page switch it. The player can take over at any moment by steering. Stars it collects are not saved, and a run it helped with sets no record and completes no goal.
@@ -15,7 +17,7 @@ A 3D toy-car runner built with three.js. No build step: serve this folder over H
 - The creek mirrors its banks, sky and car: `mirror()` in `js/core.js` draws the scene upside down at 40% size, in HD only.
 - Reflections are captured from the scene itself when a world loads.
 - Quality has three levels: HD (computers), Medium and Low. Phones start at Medium, or Low with little memory or a small graphics chip, and `adapt()` in `js/core.js` steps down until the game runs smoothly and remembers the level. Medium and Low also load lighter models and textures (`QUALITY.slim`), chosen when the game opens. The settings page offers Auto, HD, Medium and Low.
-- The road ahead is built in small queued pieces (`Mod.later()` in `js/track.js`) so that no frame has to wait for it.
+- Every kind of road piece is also drawn once on the loading screen (`rehearse()`), because a first use can take a graphics chip a second. The road ahead is built in small queued pieces (`Mod.later()` in `js/track.js`) so that no frame has to wait for it.
 - Plants close to the track are modelled leaf by leaf (`sprig()`, `basil()`, `blades()` in `js/props.js`) from one sheet, `tex/leafs.webp`, made by `tools/render/atlas.py`. They are drawn only near the car.
 - Engine, landing, squeal, crash and rain levels in `js/audio.js` were set by comparing band levels with a reference recording.
 - three.js r180 is vendored in `lib/` (MIT).

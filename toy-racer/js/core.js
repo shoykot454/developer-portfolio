@@ -47,7 +47,7 @@ export async function loadTextures(onProgress) {
 
 // ------------------------------------------------------------ materials
 // Shared uniforms: leaf-shaped sunlight ("gobo"), wind and time.
-export const U = { uGobo: { value: null }, uGoboK: { value: 1 }, uTime: { value: 0 }, uMoss: { value: null }, uMir: { value: null }, uMirM: { value: new THREE.Matrix4() }, uMirK: { value: 0 }, uMud: { value: 0 }, uSun: { value: new THREE.Vector3(.5, .8, -.3) } };
+export const U = { uGobo: { value: null }, uGoboK: { value: 1 }, uTime: { value: 0 }, uMoss: { value: null }, uMir: { value: null }, uMirM: { value: new THREE.Matrix4() }, uMirK: { value: 0 }, uMud: { value: 0 }, uTrans: { value: 1 }, uHead: { value: new THREE.Vector4() }, uHeadD: { value: new THREE.Vector3(0, 0, -1) }, uSun: { value: new THREE.Vector3(.5, .8, -.3) } };
 
 const LIGHT_CHUNK = THREE.ShaderChunk.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );',
@@ -71,7 +71,9 @@ export function patch(m, { sway = 0, flow = 0, trans = 0, fadeNear = 0, moss = 0
       .replace('#include <lights_fragment_begin>',
         'vec3 gWP = cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition; float sunDapple = dapple(gWP);' + (cover ? ' sunDapple *= .12 + 1.05*smoothstep(.18,.62, texture2D(uGobo, gWP.zy*.13+gWP.x*.09).r);' : '') + '\n' + LIGHT_CHUNK);
     if (trans) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>',
-      `#include <emissivemap_fragment>\n{ vec3 wp0 = cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition; totalEmissiveRadiance += pow(diffuseColor.rgb, vec3(.8)) * vec3(1.22,1.16,.36) * ${trans.toFixed(2)} * (.14 + 2.1*pow(dapple(wp0*vec3(1.6,.55,1.6)), 1.6)); }`);
+      `#include <emissivemap_fragment>\n{ vec3 wp0 = cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition; totalEmissiveRadiance += pow(diffuseColor.rgb, vec3(.8)) * vec3(1.22,1.16,.36) * uTrans * ${trans.toFixed(2)} * (.14 + 2.1*pow(dapple(wp0*vec3(1.6,.55,1.6)), 1.6)); }`);
+    // the car's own lamps after dark: a warm pool on whatever lies ahead (uHead: place and strength, uHeadD: direction)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uHead; uniform vec3 uHeadD; uniform float uTrans;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nif (uHead.w > 0.) { vec3 hv = cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition - uHead.xyz; float hl = length(hv) + .01, hc = dot(hv/hl, uHeadD); totalEmissiveRadiance += diffuseColor.rgb * vec3(1.,.86,.62) * uHead.w * smoothstep(.80, .97, hc) * smoothstep(.2, 1.6, hl) / (1. + hl*hl*.012) * (.45 + .55*smoothstep(34., 4., hl)); }`);
     if (fadeNear) s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>',
       `if (vViewPosition.z < ${fadeNear.toFixed(1)} && fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.99,78.23)))*43758.5) > vViewPosition.z/${fadeNear.toFixed(1)}) discard;\n#include <alphatest_fragment>`);
     // close up, a second finer copy of the picture adds grain that the big one cannot hold
@@ -179,6 +181,8 @@ export function buildMaterials() {
   MAT.bamboo = patch(new THREE.MeshStandardMaterial({ map: cane(), color: 0xc4c4ae, roughness: .6 }));
   MAT.hand = patch(new THREE.MeshStandardMaterial({ color: 0xc98a66, roughness: .6 })); MAT.sleeve = patch(new THREE.MeshStandardMaterial({ color: 0xa08a62, roughness: .95, normalMap: TEX.wicker_n, normalScale: N(.35) })); MAT.petal = patch(new THREE.MeshStandardMaterial({ color: 0xffc400, roughness: .6, side: THREE.DoubleSide, emissive: 0x5a3a00 }));
   MAT.water = patch(new THREE.MeshStandardMaterial({ color: 0x2a3438, normalMap: TEX.water_n, normalScale: N(.4), roughness: .12, metalness: 0, transparent: true, opacity: .5, envMapIntensity: 2.4 }), { flow: .16 });
+  MAT.mud = S('soil', { roughness: .34, normalScale: N(1.6), color: new THREE.Color(.62, .50, .42), envMapIntensity: 1.1 }, { det: 3.7, dk: .22 });
+  MAT.mudpool = patch(new THREE.MeshStandardMaterial({ color: 0x4a2f1c, vertexColors: true, normalMap: TEX.water_n, normalScale: N(.09), roughness: .08, transparent: true, opacity: .9, envMapIntensity: 1.1, depthWrite: false }), { flow: .05 });
   MAT.film = patch(new THREE.MeshStandardMaterial({ color: 0x4a3a2c, normalMap: TEX.water_n, normalScale: N(.2), roughness: .04, transparent: true, opacity: .45, envMapIntensity: 1.1, depthWrite: false }), { flow: .05 });
   MAT.puddle = patch(new THREE.MeshStandardMaterial({ color: 0x1c1108, vertexColors: true, normalMap: TEX.water_n, normalScale: N(.07), roughness: .05, transparent: true, opacity: .80, envMapIntensity: 1.5, depthWrite: false }), { flow: .05 });
   MAT.drops = new THREE.MeshBasicMaterial({ color: 0xdcebf2, transparent: true, opacity: .55 });
@@ -276,6 +280,12 @@ export class Stage {
   /** Prepares an object's shaders without stopping the game; it is shown once they are ready. */
   warm(o) {
     const r = this.r, was = r.getRenderTarget(); r.setRenderTarget(this.rt); const p = r.compileAsync(o, this.cam, this.scene); r.setRenderTarget(was); o.visible = false; const on = () => { o.visible = true; }; p.then(on, on); setTimeout(on, 1500);
+  }
+  /** Draws objects once, tiny and unseen, so that their shapes are already on the graphics chip when the road reaches them. */
+  touch(o) {
+    const c = this.tc ??= new THREE.OrthographicCamera(-60, 60, 60, -60, .1, 400), r = this.r; if (this.tt?.samples !== this.rt.samples) { this.tt?.dispose(); this.tt = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: this.rt.samples }); } // the same kind of target as the real picture, or the chip would prepare everything twice
+    c.layers.set(5); for (const l of [this.sun, this.hemi]) l.layers.enable(5);
+    o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()); o.traverse(q => { q.wasOn = q.visible; q.visible = true; q.wasCull = q.frustumCulled; q.frustumCulled = false; }); c.position.set(b.x, b.y + 200, b.z); c.lookAt(b); o.traverse(q => q.layers.enable(5)); const a = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; r.setRenderTarget(this.tt); r.render(this.scene, c); r.setRenderTarget(null); r.shadowMap.autoUpdate = a; o.traverse(q => { q.layers.disable(5); q.visible = q.wasOn; q.frustumCulled = q.wasCull; });
   }
   pass(m, out) { this.q.material = m; this.r.setRenderTarget(out); this.r.render(this.qs, this.qc); }
   /** Draws the scene upside down below the water level, for the wet mirror of banks, sky and car. `plane` is the water height, or null for dry worlds. */

@@ -1,18 +1,28 @@
-// Course builder: drivable surfaces, obstacles and the set pieces ("modules") of both worlds.
+// Course builder: drivable surfaces, obstacles and the set pieces ("modules") of the worlds.
 import { THREE, MAT, rnd, rr, pick, clamp, lerp, smooth, QUALITY } from './core.js';
 import { G, plank, beam, soil, pipe, slab, mtx, inst, tint, bigTomato, mergeGeometries, f, noise } from './props.js';
 import { makeToad, hop } from './toad.js';
+import { gate, HALF } from './gate.js';
+import { W3 } from './playroom.js';
 const PI = Math.PI;
 export const GRAV = 23;
-export const speedAt = (d, round) => Math.min(22, 13.2 + d * .0062 + round * 1.3);
+export const speedAt = (d, round) => Math.min(22, 13.2 + (round ? 1.2 : 0) + d * .0062 + round * 1.1);
 
 export class Track {
   constructor(scene) { this.scene = scene; this.clear(); }
-  clear() { this.mods?.forEach(m => this.drop(m)); this.mods = []; this.S = []; this.O = []; this.coins = []; this.caps = []; this.line = []; this.zones = []; this.chase = null; this.end = Infinity; }
-  drop(m) { this.scene.remove(m.g); m.g.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.geometry && !Object.values(G).flat().includes(o.geometry)) o.geometry.dispose(); }); }
-  start(world, round, list) { this.clear(); this.world = world; this.round = round; this.list = list; this.k = 0; this.cur = { d: -8, x: 0, y: 0 }; this.extend(0, true); }
+  clear() { this.mods?.forEach(m => this.drop(m)); this.mods = []; this.S = []; this.O = []; this.coins = []; this.caps = []; this.line = []; this.zones = []; this.gates = []; this.chase = null; this.end = Infinity; }
+  drop(m) { this.scene.remove(m.g); m.g.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.geometry && !o.geometry.userData.keep && !Object.values(G).flat().includes(o.geometry)) o.geometry.dispose(); }); }
+  /** `join`: the course begins inside the tunnel that the last one ended in. */
+  begin(world, round, list, join) { this.clear(); this.world = world; this.round = round; this.list = join ? [gateIn, ...list] : list; this.k = 0; this.cur = { d: join ? -HALF : -8, x: 0, y: 0 }; }
+  start(world, round, list) { this.begin(world, round, list); this.extend(0, true); }
+  piece() { const b = new Mod(this, this.world); this.scene.add(b.g); this.list[this.k++](b); b.finish(); this.mods.push(b); this.built?.(b, this.k); return b; }
+  /** Builds the start of a course ahead of time, a little per call. The road lies far behind the car, out of sight. True once done. */
+  prepare(touch) {
+    for (const m of this.mods) { if (m.work(false)) return false; if (!m.shown) { m.shown = true; touch?.(m.g); return false; } }
+    if (this.k < this.list.length && this.cur.d < 125) { this.piece(); return false; } return true;
+  }
   extend(d, all = false) {
-    while (this.k < this.list.length && this.cur.d < d + 125) { const b = new Mod(this, this.world); this.scene.add(b.g); this.list[this.k++](b); b.finish(); this.mods.push(b); this.built?.(b, this.k); if (!all) break; }
+    while (this.k < this.list.length && this.cur.d < d + 125) { this.piece(); if (!all) break; }
     if (all) for (const m of this.mods) m.work(true); else for (const m of this.mods) { const close = m.d0 < d + 65; if (close && !m.shown) { m.work(true); m.shown = true; for (const o of m.g.children) o.visible = true; } if (m.work(false, close ? null : this.show)) break; }
     const R = [58, 36, 24][QUALITY.tier]; for (const m of this.mods) for (const n of m.nearby) n.w.visible = n.d0 < d + R * n.k && n.d1 > d - 9;
     while (this.mods.length && this.mods[0].d1 < d - 60) { const m = this.mods.shift(); this.drop(m); }
@@ -26,7 +36,7 @@ export class Track {
 }
 
 class Mod {
-  constructor(t, world) { this.t = t; this.g = new THREE.Group(); this.jobs = []; this.nearby = []; Object.assign(this, t.cur); this.d0 = this.d; this.world = world; this.fy = world ? -2.4 : -6; this.v = speedAt(Math.max(0, this.d), t.round); this.B = new Map(); this.start = { ...t.cur }; if (world && this.y < -.5) this.y = Math.min(this.y + .36, -.42); this.start.y = this.y; this.y0 = this.y; }
+  constructor(t, world) { this.t = t; this.g = new THREE.Group(); this.jobs = []; this.nearby = []; Object.assign(this, t.cur); this.d0 = this.d; this.world = world; this.fy = world === 1 ? -2.4 : -6; this.v = speedAt(Math.max(0, this.d), t.round); this.B = new Map(); this.start = { ...t.cur }; if (world === 1 && this.y < -.5) this.y = Math.min(this.y + .36, -.42); this.start.y = this.y; this.y0 = this.y; }
   finish() { for (const [k, v] of this.B) this.later(() => this.mesh(mergeGeometries(v), MAT[k])); this.t.cur = { d: this.d, x: this.x, y: this.y }; this.d1 = this.d; }
   /** Scenery work is queued and done one piece per frame, far ahead of the car, so building the road never stops the game. */
   later(fn) { this.jobs.push(fn); }
@@ -38,6 +48,7 @@ class Mod {
   surf(d0, d1, cx, hw, y, kind, th = .4) { this.t.S.push({ d0, d1, cx: f(cx), hw: f(hw), y: f(y), kind, th }); }
   L(...p) { for (const [d, x] of p) this.t.line.push([d, x]); }
   zone(d0, d1, k) { this.t.zones.push({ d0, d1, k }); }
+  post(x, y, d) { this.add('crate', beam([x, y, -d], [x, this.fy, -d], .4, .4, .7)); }
   air(slope, drop) { const vy = this.v * slope; return this.v * (vy + Math.sqrt(vy * vy + 2 * GRAV * drop)) / GRAV; }
   /** Boards laid side by side, with legs and cross beams. */
   deck({ d0 = this.d, len, cx = this.x, hw = 2.6, y = this.y, n = 3, mat = 'wood', th = .24, step = 60, gap = .010, legs = true, kind = 'wood', edge = 0 }) {
@@ -59,8 +70,8 @@ class Mod {
     if (chev) for (let i = 0; i < 2; i++) for (const s of [-1, 1]) { const a = d + len * (.2 + i * .4), P = (X, D) => new THREE.Vector3(X, Y(D) + .035, -D), sh = [P(x, a + 1.1), P(x, a + .5), P(x + s * hw * .8, a + .05), P(x + s * hw * .8, a + .6)], g = new THREE.BufferGeometry().setFromPoints(s > 0 ? [sh[0], sh[1], sh[2], sh[0], sh[2], sh[3]] : [sh[0], sh[2], sh[1], sh[0], sh[3], sh[2]]); g.computeVertexNormals(); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(12), 2)); this.add('orange', g); }
     return { d1: d + len, y1: y + .06 + h, slope: 1.25 * h / len };
   }
-  soilBed({ d0 = this.d, len, cx = this.x, hw = 4, y = this.y - .12, frame = true, depth = 1.6 }) {
-    cx = f(cx); const d1 = d0 + len, Yc = y; this.later(() => this.mesh(soil(d => cx(d) - hw, d => cx(d) + hw, Yc, d0, d1), MAT.soil, false)); this.surf(d0, d1, cx, hw, Yc, 'soil', depth);
+  soilBed({ d0 = this.d, len, cx = this.x, hw = 4, y = this.y - .12, frame = true, depth = 1.6, mat = 'soil', kind = 'soil' }) {
+    cx = f(cx); const d1 = d0 + len, Yc = y; this.later(() => this.mesh(soil(d => cx(d) - hw, d => cx(d) + hw, Yc, d0, d1), MAT[mat], false)); this.surf(d0, d1, cx, hw, Yc, kind, depth);
     const H = (x, d) => noise(x * 1.25, 3, d * 1.25) * .11 - .02, P = Math.ceil(len / 15), pl = len / P, n1 = QUALITY.slim ? 1 : 3, n2 = QUALITY.slim ? 2 : 4;
     for (let p = 0; p < P; p++) this.later(() => { // short pieces, so that only the crumbs near the car are drawn
       const a0 = d0 + p * pl, a1 = a0 + pl, K = Array.from({ length: n1 }, () => []), L = Array.from({ length: n2 }, () => []);
@@ -94,13 +105,17 @@ class Mod {
     this.ob({ x, d, r: r * (kind === 'tomato' ? 1 : .45), y0: y - r, y1: y + r, upd: (o, car, t) => { const a = Math.sin(t * 1.7 + d) * .035; g.rotation.z = a; o.x = x + a * len; } });
   }
   roller(x0, x1, d, r = 1, y = this.y) { const m = bigTomato(r); this.g.add(m); m.position.set(x0, y + r * .88, -d); m.rotation.set(1.2, .4, .5); const ax = new THREE.Vector3(0, 0, 1); let px = x0; this.ob({ x: x0, d, r, y0: y, y1: y + 1.8 * r, upd: (o, car) => { const X = lerp(x1, x0, smooth((d - car.d - 3) / 30)); m.rotateOnWorldAxis(ax, -(X - px) / r); px = X; o.x = X; m.position.x = X; } }); }
+  /** A ball that rolls across the road. */
+  ball(x0, x1, d, r, geo, mat, y = this.y) { const m = new THREE.Mesh(geo, mat); m.scale.setScalar(r); m.castShadow = m.receiveShadow = true; this.g.add(m); m.position.set(x0, y + r, -d); m.rotation.set(1, .4, .5); const ax = new THREE.Vector3(0, 0, 1); let px = x0; this.ob({ x: x0, d, r, y0: y, y1: y + 1.9 * r, upd: (o, car) => { const X = lerp(x1, x0, smooth((d - car.d - 3) / 30)); m.rotateOnWorldAxis(ax, -(X - px) / r); px = X; o.x = X; m.position.x = X; } }); }
+  /** Spilt paint: like a puddle, and the wheels carry its colour on. */
+  spill(x, d, r, y, c) { const o = this.puddle(x, d, r, y - .13, MAT.paint, c); o.paint = new THREE.Color(c).toArray(); }
   can(x, d, y, s, pour, side = 1) {
     const m = new THREE.Mesh(G.can, MAT.zinc); m.castShadow = true; m.scale.setScalar(s); m.position.set(x, y, -d); if (side < 0) m.rotation.y = PI; this.g.add(m);
     if (pour != null) { m.rotation.z = .5; for (const [q, t] of [[G.hand, MAT.hand], [G.sleeve, MAT.sleeve]]) { const h = new THREE.Mesh(q, t); h.position.set(.55, 2.6, 0); h.scale.setScalar(1.05); h.rotation.z = -.12; h.castShadow = true; m.add(h); } const sx = x - side * s * 1.05, sy = y + s * .72, X = -side; const N = 260, P = new THREE.InstancedMesh(G.drop, MAT.drops, N), tx = sx + X * s * 1.2; P.frustumCulled = false; this.g.add(P); const R = Array.from({ length: N }, () => [rnd(), rr(-.3, .3), rr(-.3, .3)]), o = new THREE.Object3D(); const H = sy - pour;
       this.ob({ x: tx, d, r: 0, y0: 0, y1: 0, ghost: true, water: true, upd: (q, car, t) => { R.forEach(([p, a, b], i) => { const k = (p + t * 1.5) % 1; o.position.set(lerp(sx - side * s * 1.3, tx - side * .9, k) + a * k * 1.3, sy + s * .55 - (H + s * .55) * k * k, -d + b * k * 1.6); o.scale.set(.012, .03 + k * .07, .012); o.updateMatrix(); P.setMatrixAt(i, o.matrix); }); P.instanceMatrix.needsUpdate = true; } });
-      this.puddle(tx - side * .9, d, 1.9, pour); return tx - side * .9; }
+      this.puddle(tx - side * .9, d, 1.9, pour).mud = this.t.hit(tx - side * .9, d)?.s.kind === 'soil'; return tx - side * .9; }
   }
-  puddle(x, d, r, y) { const g = new THREE.RingGeometry(.01, r, 44, 7).rotateX(-PI / 2), p = g.attributes.position, c = new Float32Array(p.count * 4).fill(1); for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + .18 * Math.sin(a * 3 + d) + .09 * Math.sin(a * 7); c[i * 4 + 3] = smooth(clamp((1 - Math.hypot(p.getX(i), p.getZ(i)) / r) * 4.5, 0, 1)); p.setXYZ(i, p.getX(i) * k, 0, p.getZ(i) * k * 1.5); } g.setAttribute('color', new THREE.BufferAttribute(c, 4)); const m = this.mesh(g, MAT.puddle, false); m.position.set(x, y + .13, -d); m.renderOrder = 1; this.ob({ x, d, r: r * .9, wet: true }); }
+  puddle(x, d, r, y, mat = MAT.puddle, tone) { const g = new THREE.RingGeometry(.01, r, 44, 7).rotateX(-PI / 2), p = g.attributes.position, c = new Float32Array(p.count * 4).fill(1); for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + .18 * Math.sin(a * 3 + d) + .09 * Math.sin(a * 7); c[i * 4 + 3] = smooth(clamp((1 - Math.hypot(p.getX(i), p.getZ(i)) / r) * 4.5, 0, 1)); p.setXYZ(i, p.getX(i) * k, 0, p.getZ(i) * k * 1.5); } g.setAttribute('color', new THREE.BufferAttribute(c, 4)); if (tone) { const q = new THREE.Color(tone); for (let i = 0; i < c.length; i += 4) q.toArray(c, i); } const m = this.mesh(g, mat, false); m.position.set(x, y + .13, -d); m.renderOrder = 1; return this.ob({ x, d, r: r * .9, wet: true }); }
   toad(x0, x1, d, s, y = this.y) {
     const T = makeToad(), g = T.root, still = x0 === x1, ry = still ? pick([-.9, .9, 2.4]) : x1 > x0 ? -PI / 2 + .5 : PI / 2 - .5; g.scale.setScalar(s); g.rotation.y = ry; g.position.set(x0, y, -d); this.g.add(g);
     this.ob({ x: x0, d, r: s * .95, y0: y, y1: y + 1.4 * s, upd: (o, car, t) => {
@@ -133,7 +148,7 @@ const W1 = {
   gap(b) { const x = b.x, D = b.d; b.deck({ len: 24, hw: 1.9, n: 2, mat: 'wood2' }); for (const s of [-1, 1]) for (const q of [16, 21]) b.add('crate', beam([x + s * 2.35, b.y + 1.7, -(D + q)], [x + s * 2.35, b.fy, -(D + q)], .5, .5, .9)); const R = b.ramp({ d: D + 19.2, len: 4.8, h: 1.0, hw: 1.9 }), y = b.y + .1, F = b.air(R.slope, R.y1 - y), g = R.d1 + F * .58; b.deck({ d0: g, len: F * .5 + 20, hw: 1.75, n: 2, y, gap: .012 }); for (const s of [-1, 1]) { b.add('crate', beam([x + s * 4.3, y + .3, -(R.d1 - 2)], [x + s * 4.3, y + .3, -(g + 14)], .35, 1.3, .8)); b.add('crate', beam([x + s * 4.3, y - 1.1, -(R.d1 - 2)], [x + s * 4.3, y - 1.1, -(g + 14)], .35, 1.3, .7)); } b.row('seedling', G.sprout, Array.from({ length: 24 }, (_, i) => [x + (i % 2 ? 1 : -1) * rr(4.8, 5.5), R.d1 + i, y + .8]), [1.3, 2]); b.L([D, x], [g + F * .5 + 20, x]); b.coins(4, R.d1 + F * .2, R.d1 + F * .85, x, d => { const t = (d - R.d1) / b.v; return R.y1 + b.v * R.slope * t - GRAV * t * t / 2 + .45; }); b.y = y; b.d = g + F * .5 + 20; },
   pots(b) { const x = b.x, D = b.d, s = pick([-1, 1]); b.deck({ len: 62, hw: 3.5, n: 4, mat: 'wood2' }); b.pot(x + s * 1.7, D + 18, 1.05); b.pot(x + s * 3.1, D + 20, .8, b.y, 'dill'); b.pot(x - s * 1.6, D + 32, 1.1, b.y, null); b.pot(x - s * 3.0, D + 33.5, .8, b.y, 'seedling'); b.pot(x + s * 1.4, D + 46, 1.15, b.y, 'heart'); b.L([D + 5, x], [D + 14, x - s * 1.4], [D + 21, x - s * 1.4], [D + 28, x + s * 1.3], [D + 35, x + s * 1.3], [D + 42, x - s * 1.5], [D + 49, x - s * 1.5], [D + 62, x]); b.coins(3, D + 16, D + 21, x - s * 1.4); b.coins(3, D + 30, D + 35, x + s * 1.3); b.coins(3, D + 44, D + 49, x - s * 1.5); b.d += 62; },
   wicker(b) { const x = b.x, D = b.d, s = pick([-1, 1]); b.deck({ len: 14, hw: 2.2, n: 2 }); b.soilBed({ d0: D + 12, len: 44, hw: 3.9, y: b.y - .24 }); b.deck({ d0: D + 14, len: 42, hw: 1.7, n: 1, mat: 'wood2', legs: false, th: .18 }); const T = []; for (let k = 0; k < 4; k++) { const c = new THREE.CatmullRomCurve3(Array.from({ length: 22 }, (_, i) => { const a = i / 21 * PI, r = 3 + .13 * Math.sin(i * 1.3 + k * 1.6); return new THREE.Vector3(x + Math.cos(a) * r, b.y - .3 + Math.sin(a) * r * 1.1, -(D + 22) + .16 * Math.cos(i * 1.3 + k * 1.6)); })); b.add('crate', withCol(new THREE.TubeGeometry(c, 70, .11, 8))); } for (const q of [-1, 1]) b.ob({ x: x + q * 3, d: D + 22, r: .35, y0: b.y, y1: b.y + 3 }); tray(b, x + s * 2.0, D + 36, 7, b.y, true); b.row('seedling', G.sprout, Array.from({ length: 34 }, (_, i) => [x + (i % 2 ? 1 : -1) * rr(2.5, 3.5), D + 13 + i * 1.2]).filter(p => !(Math.sign(p[0] - x) === s && p[1] > D + 31 && p[1] < D + 41)), [1.1, 1.8]); for (let i = 0; i < 4; i++) b.hang('pepper', x + (i % 2 ? 1 : -1) * rr(3.6, 5), D + 14 + i * 9, b.y + rr(2.6, 3.6), .9); b.L([D, x], [D + 26, x], [D + 32, x - s * .8], [D + 41, x - s * .8], [D + 56, x]); b.coins(3, D + 18, D + 25, x); b.coins(4, D + 32, D + 41, x - s * .8); b.d += 56; },
-  finish(b) { const x = b.x, D = b.d; b.deck({ len: 40, hw: 3, n: 3 }); b.arch(D + 26, D + 40, x, b.y - .2, 3, 220); b.L([D, x], [D + 60, x]); b.coins(6, D + 8, D + 22, x); b.t.end = D + 33; b.d += 40; b.deck({ d0: b.d, len: 40, hw: 3, n: 3 }); b.d += 40; },
+  finish(b) { const x = b.x, D = b.d; b.deck({ len: 36, hw: 3, n: 3 }); b.arch(D + 8, D + 26, x, b.y - .2, 3, 230); b.L([D, x]); b.coins(6, D + 6, D + 24, x); b.d += 36; gateOut(b); },
 };
 const slabBox = (x0, x1, y0, y1, d0, d1) => plank({ l: x0, r: x1, y: y1, d0, d1, th: y1 - y0, tint: .9 });
 const withCol = g => { g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(.8), 3)); return g; };
@@ -154,7 +169,13 @@ const W2 = {
   bridge(b) { const x = b.x, D = b.d, y = b.y; stone(b, x, 2.8, y, D, D + 24); const R = b.ramp({ d: D + 18.6, len: 5, h: 1.35, hw: 1.35, chev: true }); const Y = y + .95, F = b.air(R.slope, R.y1 - Y), g = R.d1 + F * .5; stone(b, x, 2.7, Y, g, g + 13); stone(b, x, 2.7, Y - .08, g + 13.2, g + 28); for (const s of [-1, 1]) for (const q of [2, 12, 26]) { b.mesh(slab(x + s * 3.1 - .5, x + s * 3.1 + .5, Y - .4, Y + .9, g + q - .6, g + q + .6), MAT.stone); b.ob({ x: x + s * 3.1, d: g + q, r: .5, y0: Y, y1: Y + 1 }); } b.rock(x, g - .5, 2.1, -1.7, false); b.rock(x + 2.6, g + 3, 1.5, -1.5, false); b.L([D, x], [g + 28, x]); b.coins(4, R.d1 + F * .15, R.d1 + F * .8, x, d => { const t = (d - R.d1) / b.v; return R.y1 + b.v * R.slope * t - GRAV * t * t / 2 + .45; }); b.coins(3, g + 14, g + 24, x); b.y = Y - .08; b.d = g + 28; },
   tables(b) { const x = b.x, D = b.d; let y = b.y, d = D; const s = pick([-1, 1]); for (let i = 0; i < 4; i++) { const k = (i % 2 ? -1 : 1) * s * (i === 3 ? 0 : .13), l = i === 0 ? 17 : 15, yy = y; b.deck({ d0: d, len: l, cx: x + (i % 2 ? .35 : -.35) * s, hw: 2.5, n: 4, mat: 'woodwet', y: (q, X) => yy + (X - x) * k + Math.max(0, (q - d - l + 4)) * 0, gap: .014 }); const e = d; b.L([d + 3, x], [d + l - 2, x]); b.coins(3, d + 5, d + l - 5, x - Math.sign(k || 1) * 1.1); d = e + l + 1.0; y -= .17; } b.y = y + .17; b.d = d - 1.0; },
   stones(b) { const x = b.x, D = b.d; let d = D, y = b.y, px = x; const st = []; for (let i = 0; i < 5; i++) { const l = i === 0 ? 14 : i === 4 ? 18 : 9.5, nx = i === 0 ? x : i === 4 ? 0 : clamp(px + pick([-1, 1]) * .9, -1.8, 1.8), Y = y, e = d, top = (q) => Y + .16 * clamp((q - e - l + 2.2) / 2.2, 0, 1); b.later(() => b.mesh(tipped(slab(nx - 2.15, nx + 2.15, Y - 1.6, Y, e, e + l, .16), e, l), MAT.stone)); b.surf(d, d + l, nx, 2.05, top, 'stone', 1.4); if (rnd() < .8) b.moss(nx + pick([-1.4, 1.4]), Y - .03, d + rr(2, l - 2), .7, 1.1); b.L([d + 1, nx], [d + l - 1, nx]); b.coins(2, d + l * .35, d + l * .7, nx); px = nx; d += l + 1.9; y = Math.max(-.62, y - .1); b.y = Y; } b.x = px; b.d = d - 1.9; },
-  finish(b) { const x = b.x, D = b.d, y = b.y; stone(b, x, 2.8, y, D, D + 24); W2.culvert(b); b.t.end = D + 40; },
+  mud(b) { // a rutted bank path after hours of rain
+    const x = b.x, D = b.d, y = b.y, s = pick([-1, 1]), L = 64; stone(b, x, 2.8, y, D, D + 7); b.soilBed({ d0: D + 6.8, len: L, hw: 3.9, y: y - .1, frame: false, depth: 1.2, mat: 'mud', kind: 'mud' });
+    for (const [q, d, r] of [[1.3, 14, 1.7], [-1.4, 23, 1.9], [.2, 33, 2.1], [1.7, 42, 1.6], [-1.2, 50, 2.0], [.9, 59, 1.6]]) { const o = b.puddle(x + s * q, D + d, r, y - .16, MAT.mudpool); o.mud = true; }
+    b.later(() => { const R = [[], [], [], []]; for (const q of [-1, 1]) for (let i = 0; i < 46; i++) R[i % 4].push(mtx(x + q * rr(3.6, 4.7), y - rr(.1, .5), -rr(D + 7, D + L + 6.6), rr(.3, .85), rnd() * 6, rr(-.3, .3), rr(-.3, .3))); R.forEach((l, i) => b.g.add(inst(G.rocks[i], MAT.stone, l, { cast: true }))); });
+    b.rock(x + s * 2.2, D + 28, .95, y - .2); b.rock(x - s * 2.3, D + 40, .9, y - .2); b.rock(x + s * 2.4, D + 53, .9, y - .2); b.toad(x - s * 3, x + s * .6, D + 46, .6, y - .1); stone(b, x, 2.8, y - .02, D + L + 6.4, D + L + 16);
+    b.L([D, x], [D + 12, x], [D + 24, x - s * 1.0], [D + 32, x - s * .9], [D + 39, x + s * 1.0], [D + 45, x + s * 1.9], [D + 50, x - s * .7], [D + 57, x - s * .9], [D + 66, x], [D + L + 16, x]); b.coins(4, D + 19, D + 29, x - s * 1.0); b.coins(3, D + 53, D + 58, x - s * .9); b.d = D + L + 16; },
+  finish(b) { const x = b.x, D = b.d, y = b.y; stone(b, x, 2.8, y, D, D + 24); b.L([D, x]); b.coins(5, D + 6, D + 20, x); b.d += 24; gateOut(b); },
 };
 function stone(b, x, hw, y, d0, d1) { b.later(() => b.mesh(slab(x - hw - .12, x + hw + .12, y - 1.5, y, d0, d1, .13), MAT.stone)); b.surf(d0, d1, x, hw, y, 'stone', 1.3); for (let i = 0; i < 2; i++) b.moss(x + pick([-1, 1]) * hw * rr(.7, .95), y - .03, rr(d0 + 1, d1 - 1), rr(.4, .8), rr(.6, 1.4)); }
 function tipped(g, d, l) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + .16 * clamp((-p.getZ(i) - d - l + 2.2) / 2.2, 0, 1)); g.computeVertexNormals(); return g; }
@@ -170,10 +191,18 @@ export function extraMaterials(patch, TEX) {
   MAT.rustD = MAT.rust.clone(); MAT.rustD.side = THREE.DoubleSide; patch(MAT.rustD);
   MAT.water2 = MAT.water.clone(); MAT.water2.normalMap = TEX.water_n; MAT.water2.opacity = .55; MAT.water2.normalScale.set(.26, .26); patch(MAT.water2, { flow: .2 });
 }
+/** The first half of the tunnel closes a course, the second half opens the next. */
+function gateOut(b) { const mid = b.d + HALF; gate(b, mid, true); b.L([mid + 40, b.x]); b.t.end = mid; b.t.endAt = { x: b.x, y: b.y }; b.d = mid + HALF; }
+function gateIn(b) { gate(b, 0, false); b.L([-HALF, 0], [HALF, 0]); b.d = HALF; }
+W3.finish = b => { const x = b.x, D = b.d; b.deck({ len: 34, hw: 3, n: 3, mat: 'wood2' }); b.L([D, x]); b.coins(6, D + 6, D + 26, x); b.d += 34; gateOut(b); };
 const chaseDry = b => chase(b, 'wood'), chaseWet = b => chase(b, 'woodwet');
+const rest = W => Object.entries(W).filter(([k]) => !['start', 'finish'].includes(k)).map(e => e[1]);
 export const WORLDS = [
-  { first: [W1.start, W1.tomatoes, W1.ramp, W1.soil, W1.tunnel, W1.carrots, W1.gap, W1.hanging, W1.bean, W1.herbs, W1.boards, W1.wicker, W1.pots], pool: Object.entries(W1).filter(([k]) => !['start', 'finish'].includes(k)).map(e => e[1]), start: W1.start, finish: W1.finish, chase: chaseDry, names: { ...W1, chase: chaseDry } },
-  { first: [W2.start, W2.mound, W2.culvert, W2.barrel, W2.gutter, W2.stream, W2.bridge, W2.tables, W2.stones, W2.stream, W2.barrel], pool: [W2.mound, W2.culvert, W2.barrel, W2.gutter, W2.stream, W2.bridge, W2.tables, W2.stones], start: W2.start, finish: W2.finish, chase: chaseWet, names: { ...W2, chase: chaseWet } }];
-export function course(w, round) {
-  const W = WORLDS[w]; if (!round) return [...W.first, W.chase, W.finish]; const p = [...W.pool]; for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; } return [W.start, ...p, W.chase, W.finish];
+  { first: [W1.start, W1.tomatoes, W1.ramp, W1.soil, W1.tunnel, W1.carrots, W1.gap, W1.hanging, W1.bean, W1.pots], pool: rest(W1), start: W1.start, finish: W1.finish, chase: chaseDry, names: { ...W1, chase: chaseDry } },
+  { first: [W2.start, W2.mound, W2.culvert, W2.mud, W2.barrel, W2.stream, W2.bridge, W2.tables, W2.stones], pool: rest(W2), start: W2.start, finish: W2.finish, chase: chaseWet, names: { ...W2, chase: chaseWet } },
+  { first: [W3.start, W3.blocks, W3.ruler, W3.dominoes, W3.books, W3.paint, W3.train, W3.pencils, W3.balls], pool: rest(W3), start: W3.start, finish: W3.finish, chase: chaseDry, names: { ...W3, chase: chaseDry } }];
+/** The road of a visit. Later visits are shorter, in a new order, and leave out what the last visit to that world ended on. */
+export function course(w, visit) {
+  const W = WORLDS[w]; if (!visit) { W.used = W.first.slice(-2); return [...W.first, W.chase, W.finish]; } const p = W.pool.filter(f => !W.used?.includes(f)); for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+  const fresh = visit === 1 ? p.sort((a, b) => W.first.includes(a) - W.first.includes(b)) : p, q = fresh.slice(0, 7); W.used = q.slice(-3); return [W.start, ...q, ...(visit % 2 ? [] : [W.chase]), W.finish];
 }

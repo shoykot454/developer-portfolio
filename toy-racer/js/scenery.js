@@ -1,25 +1,30 @@
-// The two worlds around the track, built as recycled chunks.
+// Two of the worlds around the track, built as recycled chunks.
 import { THREE, MAT, QUALITY, TEX, rnd, rr, pick, patch } from './core.js';
 import { G, mtx, inst, tint, beam, mergeGeometries, noise } from './props.js';
 const PI = Math.PI, LEN = 26, COUNT = 10;
 const lod = (n, o) => { o.name = n; return o; }; // 'hi' parts are drawn close to the car, 'lo' parts further away
 const detail = (c, d) => { const a = c.userData.i * LEN - d, hi = a < [46, 24, 12][QUALITY.tier] && a > -34; if (c.userData.hi !== hi) { c.userData.hi = hi; for (const o of c.children) if (o.name) o.visible = (o.name === 'hi') === hi; } };
 
-function sky(tex, tintHex, k = 1, con = 1) {
+export function sky(tex, tintHex, k = 1, con = 1) {
   const g = new THREE.SphereGeometry(200, 40, 20, 0, PI * 2, 0, PI * .56), m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { t: { value: tex }, k: { value: k }, n: { value: con }, c: { value: new THREE.Color(tintHex) } }, vertexShader: 'varying vec2 u; void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform sampler2D t; uniform float k,n; uniform vec3 c; varying vec2 u; void main(){ vec3 s=texture2D(t,vec2(u.x*2.,u.y)).rgb; s=max(vec3(.02),mix(vec3(.31,.35,.41),s,n)); gl_FragColor=vec4(s*c*k,1.);}' });
   const o = new THREE.Mesh(g, m); o.renderOrder = -10; o.frustumCulled = false; return o;
 }
-function envFrom(renderer, stops, spots) { // small lighting rig baked into a reflection map
+export function envFrom(renderer, stops, spots) { // small lighting rig baked into a reflection map
   const s = new THREE.Scene(), m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { a: { value: stops.map(c => new THREE.Vector3(...c)) } }, vertexShader: 'varying vec3 p; void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 a[4]; varying vec3 p; void main(){ float y=normalize(p).y; vec3 c=y<0.?mix(a[1],a[0],min(1.,-y*2.5)):y<.4?mix(a[1],a[2],smoothstep(.02,.4,y)):mix(a[2],a[3],(y-.4)/.6); gl_FragColor=vec4(c,1.); }' });
   s.add(new THREE.Mesh(new THREE.SphereGeometry(20, 32, 20), m)); for (const [x, y, z, w, h, v] of spots) { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(v, v, v), side: THREE.DoubleSide })); q.position.set(x, y, z); q.lookAt(0, 0, 0); s.add(q); }
   const p = new THREE.PMREMGenerator(renderer), t = p.fromScene(s, .03).texture; p.dispose(); return t;
 }
 
+const L = (sun, sunI, dir, hemi, hemiI, envI, gobo, expo, sat, tint, trans = 1) => ({ sun, sunI, dir, hemi, hemiI, envI, gobo, expo, sat, tint, trans });
 export class Greenhouse {
   constructor(stage) {
     this.fog = new THREE.Fog(0xdde8e2, 50, 400); this.floorY = -6;
     this.env = envFrom(stage.r, [[.32, .2, .12], [.35, .55, .2], [1.1, 1.25, 1.0], [2.0, 2.3, 2.6]], [[-6, 12, -4, 2, 12, 9], [0, 13, -4, 2, 12, 9], [6, 12, -4, 2, 12, 9], [9, 10, -9, 4, 4, 26]]);
     this.light = { sun: 0xffe6bd, sunI: 4.3, dir: [.62, .9, -.5], hemi: [0xeaf4ff, 0x6a7a34], hemiI: .15, envI: .55, gobo: .95, expo: 1, sat: .95, tint: [1.02, 1.0, .985] };
+    this.motes = 1; this.looks = [
+      { name: 'The greenhouse', fog: [0xdde8e2, 50, 400], sky: 0xffffff, back: 0xf2ffd8, glass: 0xe6f1fa, glow: 0xf6fbf0, light: { ...this.light, trans: 1 } },
+      { name: 'The greenhouse at sunset', fog: [0xeab183, 40, 260], sky: 0xffa062, back: 0xe8a060, glass: 0xffb878, glow: 0xffd2a0, light: L(0xffcf9c, 4.1, [.80, .52, -.42], [0xffc6a4, 0x5c4a2c], .28, .42, .92, 1, 1.02, [1.03, .99, .95], .8) },
+      { name: 'Night in the greenhouse', fog: [0x101a30, 16, 120], sky: 0x1c2a52, back: 0x141f30, glass: 0x1c2a4c, glow: 0x8fa8e8, head: 3.4, light: L(0x9fbcff, 1.25, [-.45, .95, -.42], [0x7088d0, 0x1c2a24], .85, .30, .85, 1.35, .92, [.95, 1, 1.08], .10) }];
     this.root = new THREE.Group(); this.sky = sky(TEX.day, 0xffffff, 1.5); this.root.add(this.sky);
     // far wall of plants
     const bt = TEX.backdrop.clone(); bt.repeat.set(4, 2.35); bt.needsUpdate = true; this.back = new THREE.Mesh(new THREE.PlaneGeometry(34, 20), new THREE.MeshBasicMaterial({ map: bt, color: 0xf2ffd8 })); this.back.rotation.y = PI; this.end = this.gable(); this.root.add(this.end, this.back);
@@ -28,6 +33,7 @@ export class Greenhouse {
     for (let i = 0; i < COUNT; i++) { const c = protos[i % 3].clone(); c.userData.i = i - 3; this.items.push(c); this.root.add(c); }
   }
   /** The far end of the house: a bright glass gable with its frame, and rows of tall vines in front of it. */
+  look(l) { this.sky.material.uniforms.c.value.set(l.sky); this.back.material.color.set(l.back); this.end.children[0].material.color.set(l.glass); }
   gable() {
     const g = new THREE.Group(), gl = new THREE.Mesh(new THREE.PlaneGeometry(24, 27), new THREE.MeshBasicMaterial({ color: 0xe6f1fa, fog: false })), bar = [], v = [[], []], c = [[], []]; gl.position.set(0, 3, -2); g.add(gl);
     for (let x = -11; x <= 11; x += 2.75) bar.push(new THREE.BoxGeometry(.16, 26, .2).translate(x, 3, -1.6)); for (const y of [-2, 1.5, 5, 7.6, 11]) bar.push(new THREE.BoxGeometry(24, .2, .2).translate(0, y, -1.6)); g.add(new THREE.Mesh(mergeGeometries(bar), new THREE.MeshStandardMaterial({ color: 0x93a2a8, roughness: .6 })));
@@ -71,6 +77,10 @@ export class Creek {
     this.fog = new THREE.Fog(0x6a747e, 18, 150); this.floorY = -2.6; this.waterY = -1;
     this.env = envFrom(stage.r, [[.05, .06, .05], [.16, .22, .16], [.62, .74, .84], [.5, .6, .72]], [[-5, 10, -9, 12, 4, 1.8], [8, 9, 6, 8, 4, 1.1]]);
     this.light = { sun: 0xd4e2ee, sunI: 1.5, dir: [.42, .95, -.42], hemi: [0xb6c8d8, 0x2c3622], hemiI: .85, envI: .85, gobo: 0, expo: 1.32, sat: .9, tint: [1.03, 1, .985] };
+    this.looks = [
+      { name: 'The rainy creek', rain: 1, fog: [0x6a747e, 18, 150], sky: [TEX.storm, 0x969ca8, .92, 2.3], glow: 0xdfe8ee, light: { ...this.light, trans: 1 } },
+      { name: 'The creek after the rain', motes: 1, fog: [0xf0c79c, 35, 210], sky: [TEX.day, 0xffc48c, 1.25, 1.2], glow: 0xffe2b8, light: L(0xffd8ac, 3.8, [.72, .62, -.45], [0xffdcc0, 0x3c4a26], .40, .6, .35, 1.02, 1.04, [1.04, 1, .95], .9) },
+      { name: 'Night on the creek', rain: 1, storm: 2, fog: [0x0f1722, 14, 95], sky: [TEX.storm, 0x26324a, .8, 2.0], glow: 0x9ab4dc, head: 3.6, light: L(0x9db6e6, .9, [.35, .95, -.42], [0x6c84b8, 0x141c1c], .85, .40, 0, 1.45, .88, [.96, 1, 1.07], .12) }];
     this.root = new THREE.Group(); this.sky = sky(TEX.storm, 0x969ca8, .92, 2.3); this.root.add(this.sky);
     const bed = new THREE.PlaneGeometry(26, 54 * 200 / 38).rotateX(-PI / 2), u = bed.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * 5, u.getY(i) * 54); this.bed = new THREE.Mesh(bed, MAT.pebbles); this.bed.position.y = this.floorY + .7;
     const w = bed.clone(), v = w.attributes.uv; for (let i = 0; i < v.count; i++) v.setXY(i, v.getX(i) * .8, v.getY(i) * .8); this.wn = MAT.water.normalMap = TEX.water_n.clone(); this.wn.needsUpdate = true; this.water = new THREE.Mesh(w, MAT.water); this.water.position.y = this.waterY; this.water.receiveShadow = true; this.root.add(this.bed, this.water); { const t = TEX.trees; this.trees = new THREE.Group(); [[.0, 24, 118, [1.05, 1.25, 1.6]], [.37, 15, 96, [.8, .95, 1.05]]].forEach(([o, h, z, tc], i) => { const m = t.clone(); m.offset.x = o; m.repeat.set(1.76 + i * 1.05, 1); m.wrapT = THREE.ClampToEdgeWrapping; m.needsUpdate = true; const q = new THREE.Mesh(new THREE.PlaneGeometry(130, h), new THREE.MeshBasicMaterial({ map: m, color: new THREE.Color(...tc), fog: false, transparent: true, alphaTest: .05, depthWrite: false })); q.position.set(0, h / 2 - 3, -z); q.renderOrder = -5 + i; this.trees.add(q); }); this.root.add(this.trees); }
@@ -92,6 +102,7 @@ export class Creek {
     for (let i = 0; i < 9; i++) rocks[i % 4].push(mtx(rr(-4.6, 4.6), -1.75, -rr(0, LEN), rr(.35, .75), rnd() * 6));
     g.add(inst(G.reed, MAT.reeds, reed, { colors: rc, receive: false }), inst(G.cup, MAT.cup, cup, { receive: false }), ...bl.map((l, i) => lod('hi', inst(G.blades[i], MAT.heart, l, { colors: bc[i], receive: true }))), inst(G.clover, MAT.clover, clo, { colors: cc, receive: false })); rocks.forEach((l, i) => g.add(inst(G.rocksM[i], MAT.stone, l))); return g;
   }
+  look(l) { const u = this.sky.material.uniforms, [t, c, k, n] = l.sky; u.t.value = t; u.c.value.set(c); u.k.value = k; u.n.value = n; }
   reset() { this.items.forEach((c, i) => c.userData.i = i - 3); }
   update(d) { for (const c of this.items) { while ((c.userData.i + 1) * LEN < d - 66) c.userData.i += COUNT; c.position.z = -c.userData.i * LEN; detail(c, d); } this.sky.position.set(0, -18, -d); this.trees.position.z = -d; this.bed.position.z = -Math.floor(d / (200 / 38)) * (200 / 38) - 48; this.water.position.z = -d - 48; this.wn.offset.y = (d % 1000) * .152; }
 }
