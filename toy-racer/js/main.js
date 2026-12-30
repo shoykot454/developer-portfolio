@@ -51,8 +51,8 @@ function link(n) { if (G.mode !== 'play') return; M.p += n; M.t = 4; const k = N
 const pay = n => { n *= M.k; earn(n); return n; }, comboOff = () => Object.assign(M, { p: 0, t: 0, k: 1 });
 const RUN = () => ({ stars: 0, caps: 0, close: 0, dodge: 0, pins: 0, land: 0, loops: 0, smash: 0, pass: 0, dist: 0, clean: 0, from: 0 }); let run = RUN(), aim = goal(store.get('goal')), near = 0;
 const buzz = p => { if (fxOn.buzz && isTouch && G.mode !== 'title') try { navigator.vibrate?.(p); } catch { } };
-// to: where across the road the finger wants the car, or null when no finger steers
-const inp = { dx: 0, key: 0, touch: null, gain: 1.35, to: null, left: 0, moved: 0 };
+// to: where across the road the finger wants the car, or null when it does not steer; bend: how fast the road itself moves sideways there
+const inp = { dx: 0, key: 0, touch: null, gain: 1.35, to: null, left: 0, moved: 0, bend: 0, on: true };
 
 // what the wheels carry on to the next stretch of road: mud, paint or water
 const coat = { k: 0, col: [0, 0, 0], kind: 1, far: 40 };
@@ -84,13 +84,13 @@ function step(dt, steer, to = null) {
   const ev = [];
   if (CH.auto > 0) { steer = bot(); if (to !== null) to = null; inp.to = null; } const turn = perk('turn') || 1, calm = track.mods.some(m => m.calm && C.d > m.d0 - 18 && C.d < m.d1), turbo = P.turbo > 0 && !CH.on && !boss.on && !calm; C.calm = calm;
   let want = 0, grip = 0; if (to !== null) { // the finger says where to be: go there quickly and stop there
-    grip = C.air ? 2.6 : (C.ride ? 9 : lerp(24, 14, C.slip)) * (1 + (turn - 1) * .6); const M = Math.min(9.5, C.v * .6); want = clamp((to - C.x) * grip / 3.2, -M, M); steer = clamp(want / (C.v * .5), -1, 1);
+    grip = C.air ? 2.6 : (C.ride ? 9 : lerp(40, 16, C.slip)) * (1 + (turn - 1) * .6); const M = Math.min(11, C.v * .7); want = clamp((to - C.x) * grip / 3.6 + inp.bend, -M, M); steer = clamp(C.vx / (C.v * .5), -1, 1);
   } C.steer = damp(C.steer, steer, 13 * turn, dt);
   C.carry = Math.max(0, C.carry - 1.3 * dt); let target = Math.max(speedAt(C.d, G.round) * (['soil', 'leaf', 'mud', 'sand', 'earth', 'snow'].includes(C.kind) ? .9 : 1), C.carry); if (turbo) target = Math.max(target, Math.min(target * 1.4, 26)); if (rivals?.draft && !turbo) target = Math.max(target, Math.min(target * 1.15, 25)); C.boost = damp(C.boost, turbo ? 1 : 0, turbo ? 7 : 3, dt);
   C.big = damp(C.big, P.giant > 0 ? track.zones.some(z => C.d > z.d0 - 5 && C.d < z.d1 + 1) || track.gates.some(g => C.d > g.d0 - 8 && C.d < g.d1) ? .12 : 1 : 0, 6, dt); const mag = perk('magnet') || 1;
   if (C.loop) { if (loopRide(dt, C)) { if (inp.to !== null) inp.to = C.x; ev.push('loop'); } grab(ev, mag, dt); track.extend(C.d); return ev; } C.v = damp(C.v, target, C.v < target ? turbo ? 3.2 : 1.1 : C.boost > .05 && !calm ? 1.3 : 2.4, dt);
   C.slip = damp(C.slip, C.wetT > 0 ? 1 : C.kind === 'ice' ? .85 : C.kind === 'snow' ? .4 : 0, 5, dt); C.wetT -= dt;
-  C.h = damp(C.h, to !== null ? Math.asin(clamp(want / C.v, -.6, .6)) : C.steer * .62 * (1 + (turn - 1) * .5), C.air ? 2.5 : to !== null ? 16 : 11 * turn, dt);
+  C.h = damp(C.h, to !== null ? Math.asin(clamp(C.vx / C.v, -.6, .6)) : C.steer * .62 * (1 + (turn - 1) * .5), C.air ? 2.5 : to !== null ? 13 : 11 * turn, dt);
   C.vx = to !== null ? damp(C.vx, want, grip, dt) : damp(C.vx, Math.sin(C.h) * C.v, C.air ? .8 : lerp(15, 3.2, C.slip), dt);
   if (!C.air) { const L = track.hit(C.x - .3, C.d, C.y + .5), R = track.hit(C.x + .3, C.d, C.y + .5); if (L && R && L.s === R.s) C.vx -= clamp((R.y - L.y) / .6, -1, 1) * 13 * dt; }
   C.x += C.vx * dt; C.d += Math.cos(C.h) * C.v * dt;
@@ -102,7 +102,7 @@ function step(dt, steer, to = null) {
   }
   if (C.air) { C.airT += dt; C.vy -= GRAV * dt; C.y += C.vy * dt; if (gy > -90 && C.y <= gy && C.vy <= 1) { const im = clamp(-C.vy / 9, 0, 1); C.y = gy; C.air = false; C.kind = g.s.kind; C.sqv -= im * 5; if (C.airT > .12) ev.push(['land', im, C.airT]); C.vy = 0; } }
   C.g0 = gy;
-  lives(dt, ev); if (gateHold(track, C) || loopGate(track, C)) ev.push('rail');
+  lives(dt, ev); const x0 = C.x; if (gateHold(track, C) || loopGate(track, C)) ev.push('rail'); if (inp.to !== null) inp.to += C.x - x0; // a rail moves the finger's place too
   if (track.wall(C.x, C.d + .6, C.y)) ev.push(['crash', 'front']);
   if (C.y < (G.world === 1 ? -1.25 : WORLDS[G.world].low ? W.ground?.(C.x) > -1.1 ? -.95 : -1.6 : -3.4)) ev.push(['crash', G.world === 1 || wet() && C.x < 0 ? 'splash' : 'fall']);
   for (const o of track.O) {
@@ -403,9 +403,14 @@ function visual(dt) {
   else if (!WORLDS[G.world].inside && !K.head && gk < .5 && rnd() < dt * .35) snd.bird();
   s.flash = damp(s.flash, 0, 7, dt); fx.update(dt, s.h * s.pr); snd.eng = CARS[G.car].snd; { let w = 0; for (const o of track.O) if (o.water) w = Math.max(w, smooth(1 - Math.abs(o.d - C.d) / 16)); snd.drive(C.v, C.air, C.kind, G.mode === 'play' || G.mode === 'finish', clamp((Math.abs(C.steer) - .72) * 3.4, 0, 1) * smooth(Math.abs(C.vx) / 5), w); }
 }
-/** Where the finger wants the car. A quick flick is finished even after the finger has left the screen. */
+/** Where the finger wants the car. The place belongs to the road: it goes along with every bend, and it stays when the finger leaves the screen, until a key, a tilt of the phone or Auto takes over. */
 function finger(dt) {
-  if (inp.to === null) return null; if (!inp.touch && ((inp.left -= dt) < 0 || Math.abs(inp.to - C.x) < .04)) { inp.to = null; driver.hand = C.steer; driver.vel = 0; return null; }
+  inp.bend = 0; if (inp.to === null) { if (!inp.on || tilt.on || G.ai || C.loop || C.ride) return null; inp.to = C.x; }
+  if (!inp.touch) {
+    inp.left -= dt; if (G.ai ? inp.left < 0 || Math.abs(inp.to - C.x) < .04 : tilt.on && (inp.moved < 5 || inp.left < 0 && Math.abs(tilt.v) > .15)) { inp.to = null; driver.hand = C.steer; driver.vel = 0; return null; }
+    if (tilt.on && inp.left > 0) tilt.center(); // letting go shakes the phone; how it is held then counts as straight
+  }
+  if (!C.air && !C.ride && !C.loop) { const s = track.hit(C.x, C.d, C.y + .42)?.s, a = C.d, b = a + Math.cos(C.h) * C.v * dt; if (s && b < s.d1) { const m = s.cx(b) - s.cx(a); if (Math.abs(m) < .7 * (b - a)) { inp.to += m; inp.bend = m / dt; } } }
   const z = track.chase, lim = z && z.hw - .62; if (CH.on && C.d < z.d1) inp.to = clamp(inp.to, z.x - lim, z.x + lim); if (boss.on) { const q = track.boss; inp.to = clamp(inp.to, q.x - q.hw + .62, q.x + q.hw - .62); } return inp.to;
 }
 /** The finger moved by px pixels: the car's place on the road moves along with it, but not past the edge. */
@@ -418,7 +423,7 @@ const H = 1 / 120; let acc = 0, last = 0;
 let busyFrame = false; function tick(dt) {
   busyFrame = later.step(G.mode === 'play' || G.mode === 'finish' || G.mode === 'crash' ? 2 : 1); G.t += dt; G.mt += dt; stage.fade = damp(stage.fade, 1, 3.5, dt);
   if (G.mode === 'play' || G.mode === 'title' || G.mode === 'finish') {
-    tilt.update(dt); acc += dt; while (acc > H) { acc -= H; const me = inp.key, to = G.mode === 'play' && !G.auto && !me ? finger(H) : null, s = to !== null ? 0 : G.mode === 'play' && !G.auto ? (G.ai && !me ? driver.steer(H, C, track, CH) : (me || (G.ai ? 0 : tilt.v)) * (CH.spin > .5 ? -1 : 1)) : G.mode === 'title' ? driver.steer(H, C, track, CH) : bot(); if (handle(step(H, s, to))) break; }
+    tilt.update(dt); acc += dt; while (acc > H) { acc -= H; const me = inp.key; if (me) { inp.to = null; inp.left = 0; } const to = G.mode === 'play' && !G.auto && !me ? finger(H) : null, s = to !== null ? 0 : G.mode === 'play' && !G.auto ? (G.ai && !me ? driver.steer(H, C, track, CH) : (me || (G.ai ? 0 : tilt.v)) * (CH.spin > .5 ? -1 : 1)) : G.mode === 'title' ? driver.steer(H, C, track, CH) : bot(); if (handle(step(H, s, to))) break; }
     if (G.mode === 'play') { if (G.ai) G.aided = true; prizes(dt); checkGoal(); replay.note(G.t, C, track, where()); ghost.note(dt, G.base + C.d, C.x - track.lineAt(C.d)); if (!ghost.won && ghost.on && !G.aided && ghost.best?.score > 150 && score() > ghost.best.score) { ghost.won = 1; banner('Further than your ghost!'); snd.combo(3); } race(dt); $('dist').textContent = bn(score()); $('bar').style.transform = `scaleX(${clamp(C.d / total(), 0, 1)})`; }
     if (G.mode !== 'finish') { ahead(); if (C.d > track.end) cross(); }
   }
@@ -487,7 +492,7 @@ let gMid = .4; function garageView(dt) {
 
 // ------------------------------------------------------------ input
 function controls() {
-  const cv = $('game'), end = () => { inp.touch = null; };
+  const cv = $('game'), end = () => { inp.touch = null; inp.left = .35; };
   cv.addEventListener('pointerdown', e => { if (inp.touch) return; inp.touch = { id: e.pointerId, l: e.clientX }; inp.moved = 0; if (G.mode === 'play' && !G.ai && set.on('finger')) inp.to = C.x; try { cv.setPointerCapture(e.pointerId); } catch { } });
   cv.addEventListener('pointermove', e => { const t = inp.touch; if (!t || t.id !== e.pointerId) return; const px = e.clientX - t.l; inp.dx -= px; t.l = e.clientX; inp.moved += Math.abs(px); if (set.on('finger') && (inp.to !== null || inp.moved > 5)) slide(px); });
   for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(k, e => { if (inp.touch?.id === e.pointerId) end(); });
@@ -510,7 +515,7 @@ function controls() {
   const oneWay = () => { if (!set.on('finger') && !set.on('tilt')) { set.set('finger', 0); say('One way to steer has to stay on, so finger dragging is on.'); } };
   const tiltOn = async () => { if (busy || tilt.on) return; busy = true; say('Turning tilt on…'); mark(); const ok = await tilt.start(); busy = false; mark(); if (!set.on('tilt')) { tilt.stop(); mark(); say(''); return; } say(ok ? 'Tilt is on. Lean the phone left or right to steer.' : tilt.state === 'unavailable' ? 'Tilt can’t work in this app. Open the game link in Chrome or Safari on your phone.' : tilt.state === 'denied' ? 'Motion was not allowed. Allow motion sensors for this page in your browser, then tap Gyro again.' : 'Tilt isn’t available here. Open the game in Chrome or Safari on your phone and allow motion.'); if (!ok) { set.set('tilt', 1, false, tilt.state === 'denied'); oneWay(); } };
   const DO = {
-    finger: v => { if (v) { end(); inp.to = null; } }, tilt: (v, by) => { if (v) { tilt.stop(); mark(); } else if (by) tiltOn(); },
+    finger: v => { inp.on = !v; if (v) { end(); inp.to = null; } }, tilt: (v, by) => { if (v) { tilt.stop(); mark(); } else if (by) tiltOn(); },
     turn: v => { inp.gain = [.9, 1.35, 2][v]; }, gyro: v => { tilt.range = [30, 20, 12][v]; },
     vol: v => { if (v) loud = v; snd.volume([0, .3, .6, 1.1][v]); $('mute').classList.toggle('off', !v); $('mute').setAttribute('aria-pressed', String(!v)); }, engine: v => { snd.ev = [0, .45, 1][v]; },
     auto: v => { G.ai = !v; if (G.ai) driver.reset(); else tilt.center?.(); $('autoB').setAttribute('aria-pressed', String(G.ai)); }, buzz: v => { fxOn.buzz = !v; }, race: v => { races = !v; if (v) rivals.off(); }, words: v => { fxOn.words = !v; }, ghost: v => { if (ghost) ghost.on = !v; }, map: (v, by) => { wish = v; if (by && G.mode === 'title') load(first(), 0); }, honk: v => { $('hornB').hidden = !!v; },
