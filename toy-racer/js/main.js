@@ -26,6 +26,7 @@ import { Album, nook, ALL, STICKERS } from './album.js';
 import { Ghost } from './ghost.js';
 import { Photo, save } from './photo.js';
 import { Ads } from './ads.js';
+import { PARTS, COST, TOP, levels, raise, power, mount } from './tune.js';
 import { Rivals } from './rivals.js';
 import { Later, capture } from './warm.js';
 import { Replay } from './replay.js';
@@ -38,7 +39,7 @@ let stage, next = null, track, car, trail, fx, rain, air, shell, worlds = [], W;
 
 const G = { mode: 'load', world: 0, round: 0, lives: 3, stars: 0, base: 0, t: 0, best: store.get('best'), bank: store.get('bank'), own: store.get('own') | 1, car: 0, pick: 0 };
 G.car = clamp(store.get('car'), 0, CARS.length - 1); if (!(G.own >> G.car & 1)) G.car = 0;
-const perk = k => CARS[G.car].perk[k];
+let T = power(store, G.car); // what the chosen car can do, with its upgrades (js/tune.js)
 const C = { x: 0, d: 0, y: 0, vy: 0, h: 0, vx: 0, v: 0, air: false, airT: 0, kind: 'wood', slip: 0, g0: 0, pitch: 0, roll: 0, sq: 0, sqv: 0, steer: 0, wetT: 0, combo: 0, carry: 0, boost: 0, big: 0, loop: null };
 // the chase: one of the CHASERS runs behind the car and strikes at the circle on the ground
 const CH = { on: false, mode: '', t: 0, gap: 20, x: 0, lx: 0, lock: 0, aim: 0, hit: 0, warn: 0, n: 0, kind: 0, auto: 0, f: 0, spin: 0 };
@@ -82,16 +83,16 @@ function chaseStep(dt, ev) {
 }
 function step(dt, steer, to = null) {
   const ev = [];
-  if (CH.auto > 0) { steer = bot(); if (to !== null) to = null; inp.to = null; } const turn = perk('turn') || 1, calm = track.mods.some(m => m.calm && C.d > m.d0 - 18 && C.d < m.d1), turbo = P.turbo > 0 && !CH.on && !boss.on && !calm; C.calm = calm;
+  if (CH.auto > 0) { steer = bot(); if (to !== null) to = null; inp.to = null; } const turn = T.turn, calm = track.mods.some(m => m.calm && C.d > m.d0 - 18 && C.d < m.d1), turbo = P.turbo > 0 && !CH.on && !boss.on && !calm; C.calm = calm;
   let want = 0, grip = 0; if (to !== null) { // the finger says where to be: go there quickly and stop there
-    grip = C.air ? 2.6 : (C.ride ? 9 : lerp(40, 16, C.slip)) * (1 + (turn - 1) * .6); const M = Math.min(11, C.v * .7); want = clamp((to - C.x) * grip / 3.6 + inp.bend, -M, M); steer = clamp(C.vx / (C.v * .5), -1, 1);
+    grip = C.air ? 2.6 * T.air : (C.ride ? 9 : lerp(40, 16, C.slip)) * (1 + (turn - 1) * .6); const M = Math.min(11, C.v * .7); want = clamp((to - C.x) * grip / 3.6 + inp.bend, -M, M); steer = clamp(C.vx / (C.v * .5), -1, 1);
   } C.steer = damp(C.steer, steer, 13 * turn, dt);
-  C.carry = Math.max(0, C.carry - 1.3 * dt); let target = Math.max(speedAt(C.d, G.round) * (['soil', 'leaf', 'mud', 'sand', 'earth', 'snow'].includes(C.kind) ? .9 : 1), C.carry); if (turbo) target = Math.max(target, Math.min(target * 1.4, 26)); if (rivals?.draft && !turbo) target = Math.max(target, Math.min(target * 1.15, 25)); C.boost = damp(C.boost, turbo ? 1 : 0, turbo ? 7 : 3, dt);
-  C.big = damp(C.big, P.giant > 0 ? track.zones.some(z => C.d > z.d0 - 5 && C.d < z.d1 + 1) || track.gates.some(g => C.d > g.d0 - 8 && C.d < g.d1) ? .12 : 1 : 0, 6, dt); const mag = perk('magnet') || 1;
-  if (C.loop) { if (loopRide(dt, C)) { if (inp.to !== null) inp.to = C.x; ev.push('loop'); } grab(ev, mag, dt); track.extend(C.d); return ev; } C.v = damp(C.v, target, C.v < target ? turbo ? 3.2 : 1.1 : C.boost > .05 && !calm ? 1.3 : 2.4, dt);
-  C.slip = damp(C.slip, C.wetT > 0 ? 1 : C.kind === 'ice' ? .85 : C.kind === 'snow' ? .4 : 0, 5, dt); C.wetT -= dt;
+  C.carry = Math.max(0, C.carry - 1.3 * dt); let target = Math.max(speedAt(C.d, G.round) * (['soil', 'leaf', 'mud', 'sand', 'earth', 'snow'].includes(C.kind) ? T.rough : 1), C.carry); if (!calm && !CH.on && !boss.on) target = Math.max(target, Math.min(target * T.speed, 24)); if (turbo) target = Math.max(target, Math.min(target * 1.4, 26)); if (rivals?.draft && !turbo) target = Math.max(target, Math.min(target * 1.15, 25)); C.boost = damp(C.boost, turbo ? 1 : 0, turbo ? 7 : 3, dt);
+  C.big = damp(C.big, P.giant > 0 ? track.zones.some(z => C.d > z.d0 - 5 && C.d < z.d1 + 1) || track.gates.some(g => C.d > g.d0 - 8 && C.d < g.d1) ? .12 : 1 : 0, 6, dt); const mag = T.magnet;
+  if (C.loop) { if (loopRide(dt, C)) { if (inp.to !== null) inp.to = C.x; ev.push('loop'); } grab(ev, mag, dt); track.extend(C.d); return ev; } C.v = damp(C.v, target, C.v < target ? turbo ? 3.2 : 1.1 * T.pull : C.boost > .05 && !calm ? 1.3 : 2.4, dt);
+  C.slip = damp(C.slip, (C.wetT > 0 ? 1 : C.kind === 'ice' ? .85 : C.kind === 'snow' ? .4 : 0) * T.slip, 5, dt); C.wetT -= dt;
   C.h = damp(C.h, to !== null ? Math.asin(clamp(C.vx / C.v, -.6, .6)) : C.steer * .62 * (1 + (turn - 1) * .5), C.air ? 2.5 : to !== null ? 13 : 11 * turn, dt);
-  C.vx = to !== null ? damp(C.vx, want, grip, dt) : damp(C.vx, Math.sin(C.h) * C.v, C.air ? .8 : lerp(15, 3.2, C.slip), dt);
+  C.vx = to !== null ? damp(C.vx, want, grip, dt) : damp(C.vx, Math.sin(C.h) * C.v, C.air ? .8 * T.air : lerp(15, 3.2, C.slip), dt);
   if (!C.air) { const L = track.hit(C.x - .3, C.d, C.y + .5), R = track.hit(C.x + .3, C.d, C.y + .5); if (L && R && L.s === R.s) C.vx -= clamp((R.y - L.y) / .6, -1, 1) * 13 * dt; }
   C.x += C.vx * dt; C.d += Math.cos(C.h) * C.v * dt;
   { const q = track.ride(C.d); if (C.ride && C.ride !== q) { rideEnd(C.ride, C, ev); if (inp.to !== null) inp.to = C.x; } C.ride = q; if (q) { rideStep(q, dt, C, ev); lives(dt, ev); grab(ev, mag, dt); track.extend(C.d); return ev; } }
@@ -197,7 +198,7 @@ function cross() {
   C.d -= dd; C.x += dx; C.y += dy; C.g0 += dy; if (inp.to !== null) inp.to += dx; cam.x += dx; cam.y += dy; cam.d -= dd; trail.shift(dx, dy, dd); fx.shift(dx, dy, dd); chaseOff(); CH.x = C.x; C.cp0 = C.cp = { x: 0, d: 0, y: 0 }; setWorld(q.world, q.look); W.reset(); W.update(C.d); reflect(q.look);
   if (G.mode === 'play') { snd.win(); banner(W.now.name); earn(5); }
 }
-function newGame() { snd.init(); first(); makeWorld(stageOf(1).world); G.max = 3 + (perk('lives') || 0); G.lives = G.max; G.stars = 0; G.base = 0; run = RUN(); G.aided = false; G.more = 0; G.paid = 0; Object.assign(P, { shield: 0, magnet: 0, double: 0, turbo: 0, giant: 0 }); comboOff(); C.big = 0; replay.clear(); ghost.begin(); daily.begin(); rivals.off(); G.raced = -1; U.uMud.value = 0; load(first(), 0); go('play'); banner(W.now.name); hud(); }
+function newGame() { snd.init(); first(); makeWorld(stageOf(1).world); T = power(store, G.car); G.max = 3 + T.lives; G.lives = G.max; G.stars = 0; G.base = 0; run = RUN(); G.aided = false; G.more = 0; G.paid = 0; Object.assign(P, { shield: T.shield ? 1 : 0, magnet: 0, double: 0, turbo: 0, giant: 0 }); G.guard = 0; comboOff(); C.big = 0; replay.clear(); ghost.begin(); daily.begin(); rivals.off(); G.raced = -1; U.uMud.value = 0; load(first(), 0); go('play'); banner(W.now.name); hud(); }
 
 // every third piece of road carries a prize capsule
 let turnP = 0;
@@ -282,7 +283,7 @@ function handle(ev) {
   for (const e of ev) { const [k, a] = Array.isArray(e) ? e : [e];
     if (k === 'coin') { a.m.visible = false; if (G.mode === 'play') { const n = P.double > 0 ? 2 : 1; run.stars += n; link(1); pay(n); snd.coin(C.combo++); } for (let i = 0; i < 7; i++) fx.emit(a.x, a.y, -a.d, rr(-2, 2), rr(0, 3), -C.v * .7 + rr(-2, 2), rr(.05, .12), .45, [1, .8, .25], 1, 2, 3); }
     else if (k === 'prize' && a.kind === 'sticker') { a.m.visible = false; if (G.mode === 'play' && album.take(a.i)) stuck(a); }
-    else if (k === 'prize') { a.m.visible = false; const p = PRIZES[a.kind]; for (let i = 0; i < 18; i++) fx.emit(a.x, a.y, -a.d, rr(-2.6, 2.6), rr(.5, 4), -C.v * .7 + rr(-2, 2), rr(.06, .14), rr(.35, .7), [1, .93, .7], 1, 2, 4); if (G.mode === 'play' && a.kind === 'turbo') { P.turbo = Math.min(8, P.turbo + p.time); snd.turbo(); buzz([20, 30, 50]); } else if (G.mode === 'play') { run.caps++; if (p.time) P[a.kind] = p.time; else P.shield = 1; snd.prize(); buzz(25); banner(p.name + ': ' + p.note, 0); } }
+    else if (k === 'prize') { a.m.visible = false; const p = PRIZES[a.kind]; for (let i = 0; i < 18; i++) fx.emit(a.x, a.y, -a.d, rr(-2.6, 2.6), rr(.5, 4), -C.v * .7 + rr(-2, 2), rr(.06, .14), rr(.35, .7), [1, .93, .7], 1, 2, 4); if (G.mode === 'play' && a.kind === 'turbo') { P.turbo = Math.min(T.turbo * 2, P.turbo + T.turbo); snd.turbo(); buzz([20, 30, 50]); } else if (G.mode === 'play') { run.caps++; if (p.time) P[a.kind] = p.time; else P.shield = 1; snd.prize(); buzz(25); banner(p.name + ': ' + p.note, 0); } }
     else if (k === 'close') { if (G.mode === 'play' && G.t > near) { near = G.t + .8; run.close++; link(2); const n = pay(1); snd.close(); buzz(12); say2(`Close! +${n}`); } }
     else if (k === 'land') { snd.land(a); if (a > .45) buzz(18); cam.shake = Math.max(cam.shake, a * .16); dust(8); landed(e[2]); } else if (k === 'pin') { if (G.t - pinT > .028) { pinT = G.t; snd.pin(rr(.6, 1)); } run.pins++; if (G.t - pinB > .3) { pinB = G.t; buzz(35); } cam.shake = Math.max(cam.shake, .05); } else if (k === 'pins') bowled(a); else if (k === 'jump') snd.jump(); else if (k === 'leaf') { snd.leaf(); for (let i = 0; i < 9; i++) fx.emit(C.x + rr(-.5, .5), C.y + .4, -C.d - .4, rr(-2, 2), rr(1, 3.5), -C.v * .5, rr(.05, .13), .7, [.3, .62, .1], 1, 0, 7); }
     else if (k === 'loop') { snd.whoosh(); if (G.mode === 'play') { const t = C.boost > .5; run.loops++; link(4); const n = pay(t ? 10 : 4); banner(`${t ? 'Turbo loop' : 'Loop'}! +${n}`); snd.strikeAll(); buzz([30, 40, 30]); confetti(t ? 40 : 16); replay.mark(t ? 11 : 6.5, t ? 'Turbo loop!' : 'Loop!', G.t - .3); } }
@@ -336,7 +337,8 @@ function checkGoal() {
   const p = aim.pay; store.set('goal', store.get('goal') + 1); aim = goal(store.get('goal')); earn(p, true); snd.buy(); banner(`Goal done! +${p}`);
 }
 function prizes(dt) { // timers and the chips under the star count
-  if (CH.on || boss.on || C.calm) P.turbo = 0; if (CH.on || boss.on) P.giant = 0; for (const k of ['magnet', 'double', 'turbo', 'giant']) P[k] = Math.max(0, P[k] - dt); for (const k in PRIZES) { const e = $('p-' + k), on = P[k] > 0; if (e.hidden === on) e.hidden = !on; if (on && PRIZES[k].time) e.lastElementChild.style.transform = `scaleX(${Math.min(1, P[k] / PRIZES[k].time).toFixed(2)})`; }
+  if (P.shield) G.guard = score(); else if (T.guard && score() - G.guard > T.guard) { P.shield = 1; snd.pop(); say2('Shield is back'); }
+  if (CH.on || boss.on || C.calm) P.turbo = 0; if (CH.on || boss.on) P.giant = 0; for (const k of ['magnet', 'double', 'turbo', 'giant']) P[k] = Math.max(0, P[k] - dt); for (const k in PRIZES) { const e = $('p-' + k), on = P[k] > 0; if (e.hidden === on) e.hidden = !on; if (on && PRIZES[k].time) e.lastElementChild.style.transform = `scaleX(${Math.min(1, P[k] / (k === 'turbo' ? T.turbo : PRIZES[k].time)).toFixed(2)})`; }
   if ((M.t -= dt) <= 0) comboOff(); { const e = $('p-combo'), on = M.k > 1; if (e.hidden === on) e.hidden = !on; if (on) { const t = '×' + M.k; if (e.firstElementChild.textContent !== t) e.firstElementChild.textContent = t; e.lastElementChild.style.transform = `scaleX(${clamp(M.t / 4, 0, 1).toFixed(2)})`; } }
   { const e = $('p-race'), on = rivals.on; if (e.hidden === on) e.hidden = !on; if (on) { const t = rivals.label(); if (e.firstElementChild.textContent !== t) e.firstElementChild.textContent = t; e.lastElementChild.style.transform = `scaleX(${clamp((C.d - rivals.d0) / rivals.len, 0, 1).toFixed(2)})`; } }
 }
@@ -458,10 +460,10 @@ function frame(now) { requestAnimationFrame(frame); if (window.__manual) return;
 // ------------------------------------------------------------ garage
 const cars = []; let fire, turnT = 0, turnV = 0;
 function useCar(i) { if (car) { mountDriver(); stage.scene.remove(car.root); } car = cars[i] ??= buildCar(CARS[i].id); if (QUALITY.slim) car.root.traverse(o => { if (o.isMesh && o.castShadow) { o.geometry.computeBoundingSphere(); o.castShadow = o.geometry.boundingSphere.radius > .11; } }); // tiny parts need no shadow of their own
-  stage.scene.add(car.root); car.root.visible = true; mountDriver(); fire?.fit(car); if (fire) glow = dress(car, fire, wear); }
-function garage() { snd.init(); stage.fade = 0; load(first(), 0); place({ x: 0, d: 6, y: 0 }); beasts.forEach(b => b.root.visible = false); mark.visible = false; G.pick = G.car; turnT = .55; turnV = 0; CH.spin = 0; styling(false); go('garage'); garageCard(); }
+  stage.scene.add(car.root); car.root.visible = true; mountDriver(); fire?.fit(car); if (fire) glow = dress(car, fire, wear); mount(car, levels(store, i)); }
+function garage() { snd.init(); stage.fade = 0; load(first(), 0); place({ x: 0, d: 6, y: 0 }); beasts.forEach(b => b.root.visible = false); mark.visible = false; G.pick = G.car; turnT = .55; turnV = 0; CH.spin = 0; tuning(false); styling(false); go('garage'); garageCard(); }
 function garageCard() {
-  const c = CARS[G.pick], own = G.own >> G.pick & 1, b = $('gGo'), need = c.album ? 1 : c.price - G.bank; useCar(G.pick); $('gName').textContent = c.name; $('gText').textContent = c.text; $('gBank').textContent = bn(G.bank);
+  const c = CARS[G.pick], own = G.own >> G.pick & 1, b = $('gGo'), need = c.album ? 1 : c.price - G.bank; useCar(G.pick); $('toTune').hidden = !own; $('gName').textContent = c.name; $('gText').textContent = c.text; $('gBank').textContent = bn(G.bank);
   b.textContent = own ? 'Drive this one' : c.album ? `${ALL - album.count} more sticker${ALL - album.count > 1 ? 's' : ''} to find` : need > 0 ? `${bn(need)} more stars needed` : `Buy for ${bn(c.price)} stars`; b.disabled = !own && need > 0; $('gDots').innerHTML = CARS.map((_, i) => `<i class="${i === G.pick ? 'on' : ''}"></i>`).join('');
 }
 // the paint shop: every choice can be tried on the car before it is bought
@@ -473,6 +475,15 @@ function shop(k, i = wear[k]) {
   $('gsName').textContent = it[0]; b.textContent = on ? 'In use' : has ? 'Use this' : need > 0 ? `${need} more stars needed` : `Buy for ${it[1]} stars`; b.disabled = on || !has && need > 0; $('gBank').textContent = bn(G.bank);
 }
 function shopGo() { const it = STYLE[tab][1][trying]; if (!owns(store, tab, trying)) { if (G.bank < it[1]) return; G.bank -= it[1]; store.set('bank', G.bank); own(store, tab, trying); snd.buy(); turnV = 8; } else snd.coin(2); store.set('s_' + tab, trying); shop(tab, trying); }
+// the workshop: six parts for each car, five levels each
+let part = 0; const upTo = l => l === TOP ? 0 : COST[l];
+function tuning(on) { tab = on ? 'tune' : null; $('gu').hidden = !on; $('gc').hidden = on; if (on) tune(part); }
+function tune(k) {
+  part = k; const L = levels(store, G.pick), l = L[k], [, name, , text] = PARTS[k], cost = upTo(l), need = cost - G.bank, b = $('guGo');
+  $('guRow').innerHTML = PARTS.map((p, i) => `<button data-i="${i}" aria-pressed="${i === k}" aria-label="${p[1]}, level ${L[i]} of ${TOP}"><svg viewBox="0 0 24 24"><path d="${p[2]}"/></svg><b>${p[1]}</b><i>${Array.from({ length: TOP }, (_, n) => `<u class="${n < L[i] ? 'on' : ''}"></u>`).join('')}</i></button>`).join('');
+  $('guName').textContent = `${name}: level ${l} of ${TOP}`; $('guNow').textContent = l ? `Now: ${text(l)}` : 'Not upgraded yet'; $('guNext').textContent = l < TOP ? `Next: ${text(l + 1)}` : 'Fully upgraded'; b.textContent = l === TOP ? 'Full' : need > 0 ? `${bn(need)} more stars needed` : `Upgrade for ${bn(cost)} stars`; b.disabled = l === TOP || need > 0; $('gBank').textContent = bn(G.bank);
+}
+function tuneGo() { const L = levels(store, G.pick), cost = upTo(L[part]); if (!cost || G.bank < cost || !(G.own >> G.pick & 1)) return; G.bank -= cost; store.set('bank', G.bank); raise(store, G.pick, part); mount(car, levels(store, G.pick)); snd.buy(); buzz(30); turnV = 8; tune(part); }
 function garageMove(k) { G.pick = (G.pick + k + CARS.length) % CARS.length; if (CARS[G.pick].snd.bell) snd.bell(); else snd.jump(); turnV = k * 5; garageCard(); }
 function garageGo() {
   if (!(G.own >> G.pick & 1)) { const c = CARS[G.pick]; if (c.album || G.bank < c.price) return; G.bank -= c.price; G.own |= 1 << G.pick; store.set('bank', G.bank); store.set('own', G.own); G.car = G.pick; store.set('car', G.car); snd.buy(); turnV = 9; garageCard(); return; }
@@ -487,7 +498,7 @@ function titleText() { $('dDot').hidden = !daily.open; $('best').textContent = G
 let gMid = .4; function garageView(dt) {
   U.uMud.value = 0; shell.visible = air.o.visible = false; for (const c of track.caps) c.m.visible = false;
   const s = stage, port = s.w < s.h; U.uTime.value = G.t; turnV = damp(turnV, inp.touch ? 0 : .45, 3, dt); turnT += turnV * dt - inp.dx * .012; inp.dx = 0; car.root.position.set(C.x, C.y + .005, -C.d); car.root.rotation.set(0, turnT, 0); car.body.position.y = 0; car.body.rotation.set(0, 0, 0); car.root.scale.setScalar(1); fire.burn(tab === 'flame' ? 1 : 0, G.t); for (const w of car.wheels) { w.position.y = w.by; if (w.front) w.rotation.y = .25; } car.anim?.(car, dt, .6, .3);
-  const box = $(tab ? 'gs' : 'gc').getBoundingClientRect(), top = box.height ? Math.min(.78, box.top / innerHeight) : .6, mid = damp(gMid, (top + .1) / 2, 8, dt), free = Math.max(.25, top - .1), R = Math.max(port ? 3.7 : 3.5, 1.55 / free); gMid = mid; s.cam.up.set(0, 1, 0); s.cam.position.set(C.x, C.y + 1.55, -C.d + R); s.cam.lookAt(C.x, C.y + .42 - (.5 - mid) * 2 * R * Math.tan(s.cam.fov * Math.PI / 360), -C.d); s.focus.set(.5, .5); s.blur = 0; const S = U.uSun.value; s.sun.target.position.set(C.x, 0, -C.d); s.sun.position.set(C.x + S.x * 34, S.y * 34, -C.d + S.z * 34); light(0, 0); for (const c of track.coins) c.m.visible = false; W.update(C.d); fx.update(dt, s.h * s.pr); snd.drive(0, false, 'wood', false);
+  const box = $(tab === 'tune' ? 'gu' : tab ? 'gs' : 'gc').getBoundingClientRect(), top = box.height ? Math.min(.78, box.top / innerHeight) : .6, mid = damp(gMid, (top + .1) / 2, 8, dt), free = Math.max(.25, top - .1), R = Math.max(port ? 3.7 : 3.5, 1.55 / free); gMid = mid; s.cam.up.set(0, 1, 0); s.cam.position.set(C.x, C.y + 1.55, -C.d + R); s.cam.lookAt(C.x, C.y + .42 - (.5 - mid) * 2 * R * Math.tan(s.cam.fov * Math.PI / 360), -C.d); s.focus.set(.5, .5); s.blur = 0; const S = U.uSun.value; s.sun.target.position.set(C.x, 0, -C.d); s.sun.position.set(C.x + S.x * 34, S.y * 34, -C.d + S.z * 34); light(0, 0); for (const c of track.coins) c.m.visible = false; W.update(C.d); fx.update(dt, s.h * s.pr); snd.drive(0, false, 'wood', false);
 }
 
 // ------------------------------------------------------------ input
@@ -501,7 +512,7 @@ function controls() {
   addEventListener('keyup', e => { keys[e.code] = 0; upd(); }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; upd(); pause(true); }); document.addEventListener('visibilitychange', () => document.hidden && pause(true));
   $('toG').onclick = $('toG2').onclick = garage; $('gPrev').onclick = () => garageMove(-1); $('gNext').onclick = () => garageMove(1); $('gGo').onclick = garageGo; $('gBack').onclick = garageBack; $('pauseB').onclick = () => pause();
   $('hornB').addEventListener('pointerdown', e => { e.stopPropagation(); horn(); }); $('oReplay').onclick = watch; $('oLife').onclick = () => reward('life', onward); $('oTwice').onclick = () => reward('stars', twice); $('rBack').onclick = () => go('over');
-  $('toStyle').onclick = () => styling(true); $('gsBack').onclick = () => { styling(false); garageCard(); }; $('gsGo').onclick = shopGo; $('gsTabs').onclick = e => { const t = e.target.closest('button')?.dataset.t; if (t) shop(t); }; $('gsRow').onclick = e => { const i = e.target.closest('button')?.dataset.i; if (i === undefined) return; shop(tab, +i); if (tab === 'horn') snd.horn(+i); else snd.coin(1); };
+  $('toTune').onclick = () => tuning(true); $('guBack').onclick = () => { tuning(false); garageCard(); }; $('guGo').onclick = tuneGo; $('guRow').onclick = e => { const i = e.target.closest('button')?.dataset.i; if (i !== undefined) { snd.coin(1); tune(+i); } }; $('toStyle').onclick = () => styling(true); $('gsBack').onclick = () => { styling(false); garageCard(); }; $('gsGo').onclick = shopGo; $('gsTabs').onclick = e => { const t = e.target.closest('button')?.dataset.t; if (t) shop(t); }; $('gsRow').onclick = e => { const i = e.target.closest('button')?.dataset.i; if (i === undefined) return; shop(tab, +i); if (tab === 'horn') snd.horn(+i); else snd.coin(1); };
   const day = v => { show('daily', v); show('title', !v && G.mode === 'title'); if (v) dailyCard(); else titleText(); }; $('toD').onclick = () => { snd.init(); day(true); }; $('dBack').onclick = () => day(false); $('dGo').onclick = () => { const n = daily.claim(); if (!n) return; earn(n, true); snd.buy(); buzz([30, 40, 60]); dailyCard(); };
   const book = v => { show('album', v); show('title', !v && G.mode === 'title'); if (v) { album.page($('aList')); $('aList').scrollTop = 0; const n = album.count; $('aText').textContent = n === ALL ? 'Album full. The gold buggy waits in the garage.' : `${n} of ${ALL} found. One is hidden on every map. Find them all to win the gold buggy. Auto can’t pick them up.`; } else titleText(); }; $('toA').onclick = () => { snd.init(); book(true); }; $('aBack').onclick = () => book(false);
   // photo mode
@@ -543,7 +554,7 @@ async function boot() {
     const bar = v => { $('lb').style.transform = `scaleX(${v})`; return new Promise(r => setTimeout(r, 0)); }; await bar(.7); setWorld(first(), 0); W.reset(); W.update(0); await bar(.78); load(first(), 0); await bar(.85);
     fire.visible = true; { const o = bolt(); stage.scene.add(o); await Promise.race([compile(stage.scene), new Promise(r => setTimeout(r, 6000))]).catch(() => { }); await bar(.93); stage.touch(o); stage.touch(rivals.root); stage.touch(fire); stage.scene.remove(o); } rivals.root.visible = false; fire.visible = false; plan();
     titleText(); stage.fade = 0; go('title'); $('load').classList.remove('on');
-    Object.assign(window, { __g: { boss, album, ghost, photo, prizes, garageCard, later, M, rivals, replay, daily, store, watch, link, shatter, styling, shop, bowled, landed, run: () => run, inp, slide, P, driver, air, U, MAT, CH, CARS, useCar, garage, garageMove, garageGo, garageBack, visual, G, C, stage, get track() { return track; }, get next() { return next; }, cross, coat, trail, fx, worlds, tick, load, newGame, step, bot, go, crash, WORLDS, place, setWorld, handle } }); requestAnimationFrame(frame);
+    Object.assign(window, { __g: { tune, tuneGo, tuning, power: () => T, boss, album, ghost, photo, prizes, garageCard, later, M, rivals, replay, daily, store, watch, link, shatter, styling, shop, bowled, landed, run: () => run, inp, slide, P, driver, air, U, MAT, CH, CARS, useCar, garage, garageMove, garageGo, garageBack, visual, G, C, stage, get track() { return track; }, get next() { return next; }, cross, coat, trail, fx, worlds, tick, load, newGame, step, bot, go, crash, WORLDS, place, setWorld, handle } }); requestAnimationFrame(frame);
   } catch (e) { console.error(e); $('lt').textContent = '3D graphics (WebGL) couldn’t start on this device. Try another browser.'; }
 }
 boot();
